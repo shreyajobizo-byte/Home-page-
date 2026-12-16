@@ -4,7 +4,6 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
 <title>JOBIZO India | Dashboard Portal</title>
 
 <style>
@@ -20,7 +19,7 @@ body {
     color: #183c30;
 }
 
-/* LOGIN PAGE */
+/* LOGIN */
 #loginPage {
     min-height: 100vh;
     display: flex;
@@ -75,8 +74,7 @@ button {
 }
 
 .login-btn:hover,
-.open-btn:hover,
-.back-btn:hover {
+.open-btn:hover {
     background: #24694d;
 }
 
@@ -184,34 +182,6 @@ header span {
     border-top: 5px solid #e5b65f;
 }
 
-/* DASHBOARD VIEW */
-#viewer {
-    display: none;
-    height: calc(100vh - 75px);
-    padding: 15px;
-}
-
-.viewer-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 12px;
-    gap: 10px;
-}
-
-iframe {
-    width: 100%;
-    height: calc(100% - 45px);
-    border: none;
-    border-radius: 10px;
-    background: white;
-}
-
-.back-btn {
-    background: #174b37;
-    color: white;
-}
-
 @media(max-width:700px) {
     .cards {
         grid-template-columns: 1fr;
@@ -227,15 +197,6 @@ iframe {
 
     .container {
         margin: 35px auto;
-    }
-
-    .viewer-top h3 {
-        font-size: 16px;
-    }
-
-    .back-btn {
-        padding: 10px;
-        font-size: 12px;
     }
 }
 </style>
@@ -287,8 +248,7 @@ iframe {
     </header>
 
 
-    <!-- HOME PAGE -->
-    <div class="container" id="home">
+    <div class="container">
 
         <div class="welcome">
 
@@ -304,8 +264,7 @@ iframe {
 
         <div class="cards">
 
-
-            <!-- CARD 1: REQUIREMENT DETAILS -->
+            <!-- REQUIREMENT DETAILS -->
             <div class="card requirement"
                  onclick="openDashboard('requirement')">
 
@@ -325,7 +284,7 @@ iframe {
             </div>
 
 
-            <!-- CARD 2: SHIFT DETAILS -->
+            <!-- SHIFT DETAILS -->
             <div class="card shift"
                  onclick="openDashboard('shift')">
 
@@ -344,30 +303,7 @@ iframe {
 
             </div>
 
-
         </div>
-
-    </div>
-
-
-    <!-- DASHBOARD VIEW -->
-    <div id="viewer">
-
-        <div class="viewer-top">
-
-            <h3 id="viewerTitle">Dashboard</h3>
-
-            <button class="back-btn" onclick="goHome()">
-                ← Back to Home
-            </button>
-
-        </div>
-
-        <iframe
-            id="dashboardFrame"
-            title="JOBIZO Dashboard"
-            allowfullscreen>
-        </iframe>
 
     </div>
 
@@ -376,27 +312,28 @@ iframe {
 
 <script>
 
-/* ==================================
+/* ==============================
    CONFIGURATION
-================================== */
+============================== */
 
-// Password
 const PASSWORD = "JobizoIndia";
 
-// Dashboard file locations
-const DASHBOARDS = {
+/*
+ IMPORTANT:
+ This path matches the filename in your
+ GitHub screenshot: requirementdetail
 
-    requirement: "./requirementdetail.html",
+ If you rename the file to
+ requirementdetail.html, change this
+ path to ./requirementdetail.html
+*/
 
-    // Add your Shift Details dashboard file here later
-    shift: ""
-
-};
+const REQUIREMENT_URL = "./requirementdetail";
 
 
-/* ==================================
+/* ==============================
    LOGIN
-================================== */
+============================== */
 
 function login() {
 
@@ -430,65 +367,38 @@ function showDashboard() {
 }
 
 
-/* ==================================
-   OPEN DASHBOARD
-================================== */
-
+/* ==============================
+   OPEN DASHBOARDS
+============================== */
 
 function openDashboard(type) {
 
     if (type === "requirement") {
-        window.location.href = "/requirementdetail.html";
+
+        window.location.assign(REQUIREMENT_URL);
+
         return;
+
     }
 
     if (type === "shift") {
+
         alert("Shift Details dashboard will be available soon.");
+
         return;
+
     }
 
 }
 
-    document.getElementById("home").style.display = "none";
 
-    document.getElementById("viewer").style.display = "block";
-
-    document.getElementById("viewerTitle").innerText =
-        type === "requirement"
-        ? "Requirement Details"
-        : "Shift Details";
-
-    document.getElementById("dashboardFrame").src = url;
-
-}
-
-
-/* ==================================
-   BACK TO HOME
-================================== */
-
-function goHome() {
-
-    document.getElementById("viewer").style.display = "none";
-
-    document.getElementById("home").style.display = "block";
-
-    document.getElementById("dashboardFrame").src = "";
-
-}
-
-
-/* ==================================
+/* ==============================
    LOGOUT
-================================== */
+============================== */
 
 function logout() {
 
     sessionStorage.removeItem("jobizoAccess");
-
-    document.getElementById("dashboardFrame").src = "";
-
-    document.getElementById("viewer").style.display = "none";
 
     document.getElementById("dashboardPage").style.display = "none";
 
@@ -499,9 +409,9 @@ function logout() {
 }
 
 
-/* ==================================
-   RESTORE LOGIN SESSION
-================================== */
+/* ==============================
+   RESTORE SESSION
+============================== */
 
 if (sessionStorage.getItem("jobizoAccess") === "true") {
 
