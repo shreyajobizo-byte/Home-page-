@@ -4,6 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
 <title>JOBIZO India | Dashboard Portal</title>
 
 <style>
@@ -264,7 +265,7 @@ header span {
 
         <div class="cards">
 
-            <!-- REQUIREMENT DETAILS -->
+            <!-- CARD 1: REQUIREMENT DETAILS -->
             <div class="card requirement"
                  onclick="openDashboard('requirement')">
 
@@ -284,7 +285,7 @@ header span {
             </div>
 
 
-            <!-- SHIFT DETAILS -->
+            <!-- CARD 2: SHIFT DETAILS -->
             <div class="card shift"
                  onclick="openDashboard('shift')">
 
@@ -318,17 +319,13 @@ header span {
 
 const PASSWORD = "JobizoIndia";
 
-/*
- IMPORTANT:
- This path matches the filename in your
- GitHub screenshot: requirementdetail
+const DASHBOARDS = {
 
- If you rename the file to
- requirementdetail.html, change this
- path to ./requirementdetail.html
-*/
+    requirement: "./requirementdetail.html",
 
-const REQUIREMENT_URL = "./requirementdetail.html";
+    shift: "./shiftdetail.html"
+
+};
 
 
 /* ==============================
@@ -373,21 +370,13 @@ function showDashboard() {
 
 function openDashboard(type) {
 
-    if (type === "requirement") {
+    const url = DASHBOARDS[type];
 
-        window.location.assign(REQUIREMENT_URL);
-
+    if (!url) {
         return;
-
     }
 
-    if (type === "shift") {
-
-        alert("Shift Details dashboard will be available soon.");
-
-        return;
-
-    }
+    window.location.assign(url);
 
 }
 
