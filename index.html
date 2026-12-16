@@ -434,17 +434,20 @@ function showDashboard() {
    OPEN DASHBOARD
 ================================== */
 
+
 function openDashboard(type) {
 
-    const url = DASHBOARDS[type];
-
-    if (!url) {
-
-        alert("This dashboard will be available soon.");
-
+    if (type === "requirement") {
+        window.location.href = "/requirementdetail.html";
         return;
-
     }
+
+    if (type === "shift") {
+        alert("Shift Details dashboard will be available soon.");
+        return;
+    }
+
+}
 
     document.getElementById("home").style.display = "none";
 
