@@ -91,8 +91,8 @@ var HDR=/^\[?(\d{1,4})[\/.\-](\d{1,2})[\/.\-](\d{1,4}),?\s+(\d{1,2})[:.](\d{2})(
 var SENDER=/^([^:]{1,100}?):\s?([\s\S]*)$/;
 var MONTHS={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
 var WDAYS=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
-var UNITS={ward:'Ward',bmt:'BMT',ltp:'LTP',picu:'PICU',nicu:'NICU',ccu:'CCU',icu:'ICU',er:'ER',emergency:'ER',opd:'OPD',clinic:'Clinic',ot:'OT scrub',scrub:'OT scrub'};
-var UNIT_ALT='picu|nicu|ccu|icu|ward|bmt|ltp|er|opd|clinic';
+var UNITS={camp:'Health camp',ward:'Ward',bmt:'BMT',ltp:'LTP',picu:'PICU',nicu:'NICU',ccu:'CCU',icu:'ICU',er:'ER',emergency:'ER',opd:'OPD',clinic:'Clinic',ot:'OT scrub',scrub:'OT scrub'};
+var UNIT_ALT='picu|nicu|ccu|icu|ward|bmt|ltp|er|opd|clinic|camp';
 var DSPEC=[
  ['LTP ICU',/\bltp (?:icu|doctor)\b|\bltp\b[^\n]*\bdoctor\b/],
  ['General surgery',/\bsurg\w*|\bsx\b/],
@@ -110,7 +110,7 @@ var DOCW=/\b(?:dr|doctors?|sr|jr|rmo|surgeon|radiologist|consultant|an(?:a)?esth
 var NURSEW=/\b(?:staff|nurs\w*|scrub|gnm|anm|bmt)\b/;
 var REQ=/\b(?:requirement|required|require|requires|need|needed|arrange|locum)\b/;
 var CANCEL=/\b(?:no need|not required|not needed|do not need|don'?t need|no requirement|cancel+(?:ed)?|on hold)\b/;
-var CHASE=/\?|\bany update\b|\bupdate\b|\bstatus\b|\bwho is coming\b|\breply\b|\bmore staff\b|\bnot sufficient\b|\bseficient\b|\bplease arrange\b|\barrange\b|\burgent basis\b|\bkindly update\b|\bwhat about\b/;
+var CHASE=/\b\d{1,2} more\b|\?|\bany update\b|\bupdate\b|\bstatus\b|\bwho is coming\b|\breply\b|\bmore staff\b|\bnot sufficient\b|\bseficient\b|\bplease arrange\b|\barrange\b|\burgent basis\b|\bkindly update\b|\bwhat about\b/;
 var NUMW={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
 var AGENCY_NAME=/locum|jobizo|agency|staffing|placement|recruit|manpower/i;
 var PRON=/^(?:he|she|they|we|i|it|him|her|who|also|staff|both|all|rest|only|still|and|the|this|that|please|pls|kindly|okay|ok|yes|no)$/;
@@ -134,6 +134,11 @@ function norm(s){
     .replace(/([a-z])(today|tonight|tomorrow)\b/g,'$1 $2')
     .replace(/\bpa?ediatric icu\b/g,'picu')
     .replace(/\beveng\b/g,'evening')
+    .replace(/^\[forwarded\]\s*/,'')
+    .replace(/\b(?:nahi|nai|nhi|nahin) chahiye\b|\bzaru?rat nahi\b|\bmat bhejo\b/g,'no need')
+    .replace(/\bchahiye\b|\bchaiye\b/g,'need')
+    .replace(/\baaj\b/g,'today').replace(/\baaj raat\b|\braat\b/g,'night').replace(/\bsubah\b/g,'morning')
+    .replace(/\bbacked\s*out\b/g,'backed out').replace(/\banesthisia\b|\banasthesia\b|\banesthesia\b/g,'anaesthesia')
     .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/g,function(w){return NUMW[w];})
     .replace(/[ \t  ]+/g,' ');
 }
@@ -164,7 +169,9 @@ function parseChat(text){
     } else if(cur){cur.raw+='\n'+ln;cur.tsrc+='\n'+tl;}
   }
   msgs.forEach(function(x){
-    x.raw=x.raw.replace(/\s*<This message was edited>/g,'').trim();
+    var vc=function(src,forT){return src.replace(/Contact:\s*BEGIN:VCARD[\s\S]*?END:VCARD/gi,function(b){var fn=/\nFN:([^\n]*)/.exec(b);var nm=fn?fn[1].trim():'contact';return forT?nm+'.vcf (file attached)':'[Contact card: '+nm+']';});};
+    x.raw=vc(x.raw,false).replace(/\s*<This message was edited>/g,'').replace(/^\[Forwarded\]\s*/,'').trim();
+    x.tsrc=vc(x.tsrc,true);
     x.t=norm(x.tsrc.replace(/\s*<This message was edited>/g,'').replace(/@\+?\d[\d\s]{8,15}\d/g,' ').replace(/@~?[A-Za-z][\w.]*(?: [A-Z][\w.]*)?/g,' ')).trim();
     delete x.tsrc;
   });
@@ -264,7 +271,7 @@ function nurseShifts(t,m){
 /* ---------- analysis ---------- */
 function analyze(msgs){
   var S={rows:[],people:{},unmatched:[],groupChases:{},events:{assign:0,reached:0,backout:0,cancel:0,chase:0,req:0},agency:[],requesters:[]};
-  var senderRole={}, flags=[], pending=null, lastQ=null, lastNurseGroup=null, lastDocBySender={}, lastAssignedMsg=[];
+  var lastCancel={}, senderRole={}, flags=[], pending=null, lastQ=null, lastNurseGroup=null, lastDocBySender={}, lastAssignedMsg=[];
   /* who is the agency */
   var sc={};
   msgs.forEach(function(m){
@@ -273,7 +280,7 @@ function analyze(msgs){
     if(REQ.test(m.t))s.r++;
   });
   var agency={};
-  Object.keys(sc).forEach(function(s){if(AGENCY_NAME.test(s)||(sc[s].a>=3&&sc[s].a>sc[s].r*1.5))agency[s]=1;});
+  Object.keys(sc).forEach(function(s){if(AGENCY_NAME.test(s)||(sc[s].a>=3&&sc[s].a>sc[s].r*1.5)||(sc[s].a>=1&&sc[s].r===0))agency[s]=1;});
   S.agency=Object.keys(agency);
   S.requesters=Object.keys(sc).filter(function(s){return !agency[s];});
 
@@ -339,7 +346,7 @@ function analyze(msgs){
         }
         return;
       }
-      if((x=/^(?:(dr)\s+)?([a-z][a-z ]*?(?:\s*(?:,|&|and)\s*[a-z][a-z ]*?)*)\s+(?:is\s+|are\s+|also\s+|both\s+|has\s+)*(back\s*out|backed(?:\s+out)?|not responding|not reached|not coming|didn'?t come|did not come|absent)\b/.exec(s))){
+      if((x=/^(?:(dr)\s+)?([a-z][a-z ]*?(?:\s*(?:,|&|and)\s*[a-z][a-z ]*?)*)\s+(?:is\s+|are\s+|also\s+|both\s+|has\s+)*(back\s*out|backed\s*out|backed|not responding|not reached|not coming|didn'?t come|did not come|absent)\b/.exec(s))){
         var nm=splitNames(x[2]);
         var hits;
         if(nm.length===1&&/^(?:he|she)$/.test(nm[0])){hits=lastAssignedMsg.length?[{e:lastAssignedMsg[lastAssignedMsg.length-1]}]:[];}
@@ -380,7 +387,8 @@ function analyze(msgs){
     var c=S.rows.filter(function(r){return r.role==='Doctor'&&!r.cancelled&&covers(r,day)&&(!spec||r.spec===spec);});
     var mine=c.filter(function(r){return r.entries.some(function(e){return e.key===p.key&&dk(e.day)===dk(day);});});
     var open=c.filter(function(r){return activeCount(r,day)<r.needed&&mine.indexOf(r)<0;});
-    if(mine.length&&!open.length)return mine[0].entries.filter(function(e){return e.key===p.key;})[0];
+    function revive(r0){var e0=r0.entries.filter(function(e){return e.key===p.key&&dk(e.day)===dk(day);})[0];if(e0){if(e0.state==='backout'||e0.state==='noshow')e0.state='assigned';if(rate)e0.rate=rate;lastAssignedMsg.push(e0);}return e0;}
+    if(mine.length&&!open.length)return revive(mine[0]);
     var target=null;
     if(replaced){
       target=c.filter(function(r){return r.entries.some(function(e){return e.key===replaced&&dk(e.day)===dk(day);});})[0]||null;
@@ -390,7 +398,7 @@ function analyze(msgs){
       var pool=open;
       if(shift){var sm=pool.filter(function(r){return r.shift===shift;});if(sm.length)pool=sm;}
       target=pool[0]||(mine.length?null:c[0])||null;
-      if(!target&&mine.length)return mine[0].entries.filter(function(e){return e.key===p.key;})[0];
+      if(!target&&mine.length)return revive(mine[0]);
     }
     if(!target)target=newRow({role:'Doctor',spec:spec||'Not stated',date:day,shift:shift,needed:1,m:m,i:i,source:'roster'});
     if(target.shift==='Not stated'&&shift)target.shift=shift;
@@ -408,7 +416,7 @@ function analyze(msgs){
   }
   function doctorAssign(m,t,i){
     var tt=t.replace(/\bd[re]\.\s*/g,'dr ').replace(/\bas discussed\b/g,' ');
-    var re=/\bdr\s*([a-z]+(?:\s+[a-z]+){0,3}?)\s+(?:will|is aligned|aligned)\b/g, mm, found=false;
+    var re=/\bdr\s*([a-z]+(?:\s+[a-z]+){0,3}?)(?:\s*,\s*(?:he|she))?\s+(?:will|is aligned|aligned)\b/g, mm, found=false;
     var rp=/in place (?:of\s+)?dr\s*([a-z]+)/.exec(tt), replaced=rp?'d:'+skel(rp[1]):null;
     var rt=/@\s*(\d{2,5})\s*\/\s*h/.exec(tt), rate=rt?+rt[1]:null;
     var ctx=null;
@@ -494,7 +502,7 @@ function analyze(msgs){
     while((x=re.exec(t))){
       splitNames(x[1]).forEach(function(n){
         var tok=n.split(' ')[0];
-        if(PRON.test(tok)||/^(?:dr|in|replacement|of|note|discussed|as|with|then)$/.test(tok))return;
+        if(PRON.test(tok)||/^(?:dr|to|in|replacement|of|note|discussed|as|with|then|convinced|ok|hi)$/.test(tok)||/\bdr\b/.test(n))return;
         if(contacts.some(function(c){return skel(c.name.split(' ')[0])===skel(tok);}))return;
         if(names.indexOf(n)<0&&!(rep&&n===rep[1]))names.push(n);
       });
@@ -523,7 +531,7 @@ function analyze(msgs){
       else if(rel&&dk(rel.d)>dk(m.day))shift='Day';
       else shift=m.ts.getHours()<14?'Day':'Night';
     }
-    var msgUnit=hdr?unitAll:(/\bscrub\b|\(ot\b|\bot\)/.test(t)?'OT scrub':null)||(function(){if(contacts.length>1)return null;var pm=/\((ward|bmt|ltp|icu|picu|ccu|er|clinic|opd)\)/.exec(t);return pm?unitName(pm[1]):null;})();
+    var msgUnit=hdr?unitAll:/\bcamp\b/.test(t)?'Health camp':(/\bscrub\b|\(ot\b|\bot\)/.test(t)?'OT scrub':null)||(function(){if(contacts.length>1)return null;var pm=/\((ward|bmt|ltp|icu|picu|ccu|er|clinic|opd)\)/.exec(t);return pm?unitName(pm[1]):null;})();
     lastAssignedMsg=[];
     var rt=/(?:@|\bat|\brate)\s*(?:rs\.?|\u20b9)?\s*(\d{2,5})\s*\/\s*-?\s*(?:h|hr|hour)/.exec(t), nrate=rt?+rt[1]:null;
     contacts.forEach(function(c){
@@ -593,7 +601,9 @@ function analyze(msgs){
     if(ds.length){c=c.filter(function(r){return ds.some(function(d){return covers(r,d.d);});});if(night)c=c.filter(function(r){return r.shift==='Night';});targeted=true;}
     else c=c.filter(function(r){return dk(r.endDate||r.date)>=dk(m.day);});
     if(!targeted){
-      var mine=S.rows.filter(function(r){return r.sender===m.sender&&!r.cancelled&&r.source==='chat';});
+      var lc=lastCancel[m.sender];lastCancel[m.sender]=m.ts;
+      if(lc&&m.ts-lc<=90*60e3)return false;
+      var mine=S.rows.filter(function(r){return r.sender===m.sender&&!r.cancelled&&r.source==='chat'&&dk(r.endDate||r.date)>=dk(m.day);});
       var g=mine.length?mine[mine.length-1].group:null;
       c=g==null?[]:S.rows.filter(function(r){return r.group===g&&!r.cancelled;});
     }
@@ -605,7 +615,11 @@ function analyze(msgs){
     var role=roleOf(m.sender,t), spec=dspec(t);
     var open=S.rows.filter(function(r){return r.role===role&&!r.cancelled&&r.source==='chat'&&activeCount(r,null)<r.needed&&dk(r.endDate||r.date)>=dk(addDays(m.day,-1));});
     if(spec){var sp=open.filter(function(r){return r.spec===spec;});if(sp.length)open=sp;}
-    if(!open.length)return;
+    if(!open.length){
+      var mo=/\b(\d{1,2}) more\b/.exec(t);
+      if(mo&&role==='Nurse'){var sh1=nurseShifts(t,m)[0];upsertNurse(m,msgs.indexOf(m),'Not stated',+mo[1],m.day,sh1,null,msgs.indexOf(m));bump(m.sender,'Nurse');S.events.req++;}
+      return;
+    }
     var g=open.reduce(function(a,r){return r.idx>a?r.idx:a;},-1);
     var grp=open.filter(function(r){return r.idx===g;})[0].group;
     S.groupChases[grp]=(S.groupChases[grp]||0)+1;S.events.chase++;
@@ -618,6 +632,18 @@ function analyze(msgs){
     if(/^\s*yes\b/.test(t)&&lastQ&&m.ts-lastQ.ts<=45*60e3){
       var d2=ds.length?ds:lastQ.dates, s2=sh.length?sh:lastQ.shifts;
       docRowsFromText(m,i,t+(sh.length?'':' '),lastQ.spec,d2,s2,i);lastQ=null;return;
+    }
+    if(/\bwho (?:will|is going to) come\b|\bwho is coming\b/.test(t)&&(spec||/\bnurs/.test(t))){
+      if(spec){
+        var dq=ds.length?ds:[{d:m.day,pos:0}];
+        var have=dq.every(function(d){return S.rows.some(function(r){return r.role==='Doctor'&&!r.cancelled&&r.spec===spec&&covers(r,d.d);});});
+        if(!have){docRowsFromText(m,i,t,spec,dq,sh,i);return;}
+      } else {
+        var day0=(ds[0]||{d:m.day}).d, sh0=nurseShifts(t,m)[0];
+        if(!S.rows.some(function(r){return r.role==='Nurse'&&!r.cancelled&&covers(r,day0)&&r.shift===sh0;})){
+          upsertNurse(m,i,'Not stated',1,day0,sh0,null,i);bump(m.sender,'Nurse');S.events.req++;return;
+        }
+      }
     }
     if(isNurse){
       if(/\bmore\b/.test(t)&&!units.length){chase(m,t);return;}
@@ -641,7 +667,7 @@ function analyze(msgs){
   /* --- main loop --- */
   msgs.forEach(function(m,i){
     var t=m.t;
-    if(!t||/^<?media omitted>?$|^this message was deleted$|^you deleted this message$/.test(t))return;
+    if(!t||/^<?(?:media|image|video|audio|sticker|gif|document|contact card) omitted>?|^<(?:album|group-history|message_history_notice)[^>]*>$|^this message was deleted$|^you deleted this message$|^(?:ok|okay|ok sure|noted|ohk|done|k)\.?$/.test(t))return;
     var vcf=/^(.+?)\.vcf \(file attached\)$/.exec(t);
     if(vcf){
       if(agency[m.sender]&&!/^(?:dr|de)\b|^\d+ contacts$/.test(vcf[1])){
@@ -652,7 +678,9 @@ function analyze(msgs){
     }
     if(agency[m.sender]){
       peopleEvents(m,t,i,true);
-      if(/\bd[re]\.?\s*[a-z]+(?:\s+[a-z]+){0,3}?\s+(?:will|is aligned|aligned)\b/.test(t.replace(/\bas discussed\b/,''))){doctorAssign(m,t,i);return;}
+      if(/\bd[re]\.?\s*[a-z]+(?:\s+[a-z]+){0,3}?(?:\s*,\s*(?:he|she))?\s+(?:will|is aligned|aligned)\b/.test(t.replace(/\bas discussed\b/,''))){doctorAssign(m,t,i);return;}
+      var rr=/\b(?:he|she)\s+will\s+do\b[^\n]*?@\s*(\d{2,5})\s*\/\s*h/.exec(t);
+      if(rr&&lastAssignedMsg.length){var le=lastAssignedMsg[lastAssignedMsg.length-1];le.rate=+rr[1];if(le.state!=='reached')le.state='assigned';}
       var isAssign=nurseAssign(m,t,i);
       if(!isAssign)tryRevert(m,t);
       if(/\?/.test(t)&&dspec(t))lastQ={ts:m.ts,spec:dspec(t),dates:getDates(t,m.day,m.ts),shifts:getShifts(t)};
