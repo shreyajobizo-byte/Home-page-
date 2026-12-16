@@ -4,6 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
 <title>JOBIZO India | Dashboard Portal</title>
 
 <style>
@@ -19,9 +20,9 @@ body {
     color: #183c30;
 }
 
-/* LOGIN */
+/* LOGIN PAGE */
 #loginPage {
-    height: 100vh;
+    min-height: 100vh;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -32,6 +33,7 @@ body {
     background: white;
     padding: 40px;
     width: 360px;
+    max-width: 90%;
     border-radius: 16px;
     text-align: center;
     box-shadow: 0 10px 35px #0002;
@@ -72,13 +74,19 @@ button {
     color: white;
 }
 
+.login-btn:hover,
+.open-btn:hover,
+.back-btn:hover {
+    background: #24694d;
+}
+
 #error {
     color: #d33;
     font-size: 13px;
     margin-top: 12px;
 }
 
-/* DASHBOARD */
+/* MAIN DASHBOARD */
 #dashboardPage {
     display: none;
     min-height: 100vh;
@@ -188,6 +196,7 @@ header span {
     justify-content: space-between;
     align-items: center;
     margin-bottom: 12px;
+    gap: 10px;
 }
 
 iframe {
@@ -212,8 +221,21 @@ iframe {
         padding: 18px;
     }
 
+    header h1 {
+        font-size: 20px;
+    }
+
     .container {
         margin: 35px auto;
+    }
+
+    .viewer-top h3 {
+        font-size: 16px;
+    }
+
+    .back-btn {
+        padding: 10px;
+        font-size: 12px;
     }
 }
 </style>
@@ -223,8 +245,11 @@ iframe {
 
 <!-- LOGIN PAGE -->
 <div id="loginPage">
+
     <div class="login-box">
+
         <div class="logo">JOBIZO INDIA</div>
+
         <p>Business Intelligence Dashboard Portal</p>
 
         <input
@@ -239,109 +264,150 @@ iframe {
         </button>
 
         <div id="error"></div>
+
     </div>
+
 </div>
+
 
 <!-- MAIN DASHBOARD -->
 <div id="dashboardPage">
 
-<header>
-    <div>
-        <h1>JOBIZO INDIA</h1>
-        <span>Business Intelligence & Analytics</span>
-    </div>
+    <header>
 
-    <button class="logout" onclick="logout()">
-        Logout
-    </button>
-</header>
-
-<div class="container" id="home">
-
-    <div class="welcome">
-        <h2>Welcome to JOBIZO India</h2>
-        <p>Select a dashboard to access business insights and analytics.</p>
-    </div>
-
-    <div class="cards">
-
-        <!-- REQUIREMENT DETAILS -->
-        <div class="card requirement"
-             onclick="openDashboard('requirement')">
-
-            <div class="card-icon">📋</div>
-
-            <h3>Requirement Details</h3>
-
-            <p>
-                View requirement analytics, hiring performance,
-                application details and recruitment insights.
-            </p>
-
-            <button class="open-btn">
-                Open Dashboard →
-            </button>
+        <div>
+            <h1>JOBIZO INDIA</h1>
+            <span>Business Intelligence & Analytics</span>
         </div>
 
-        <!-- SHIFT DETAILS -->
-        <div class="card shift"
-             onclick="openDashboard('shift')">
-
-            <div class="card-icon">📊</div>
-
-            <h3>Shift Details</h3>
-
-            <p>
-                Explore shift analytics, operational performance,
-                shift completion and business insights.
-            </p>
-
-            <button class="open-btn">
-                Open Dashboard →
-            </button>
-        </div>
-
-    </div>
-</div>
-
-<!-- DASHBOARD EMBED VIEW -->
-<div id="viewer">
-
-    <div class="viewer-top">
-        <h3 id="viewerTitle">Dashboard</h3>
-
-        <button class="back-btn" onclick="goHome()">
-            ← Back to Home
+        <button class="logout" onclick="logout()">
+            Logout
         </button>
+
+    </header>
+
+
+    <!-- HOME PAGE -->
+    <div class="container" id="home">
+
+        <div class="welcome">
+
+            <h2>Welcome to JOBIZO India</h2>
+
+            <p>
+                Select a dashboard to access business insights
+                and analytics.
+            </p>
+
+        </div>
+
+
+        <div class="cards">
+
+
+            <!-- CARD 1: REQUIREMENT DETAILS -->
+            <div class="card requirement"
+                 onclick="openDashboard('requirement')">
+
+                <div class="card-icon">📋</div>
+
+                <h3>Requirement Details</h3>
+
+                <p>
+                    View requirement analytics, hiring performance,
+                    application details and recruitment insights.
+                </p>
+
+                <button class="open-btn">
+                    Open Dashboard →
+                </button>
+
+            </div>
+
+
+            <!-- CARD 2: SHIFT DETAILS -->
+            <div class="card shift"
+                 onclick="openDashboard('shift')">
+
+                <div class="card-icon">📊</div>
+
+                <h3>Shift Details</h3>
+
+                <p>
+                    Explore shift analytics, operational performance,
+                    shift completion and business insights.
+                </p>
+
+                <button class="open-btn">
+                    Open Dashboard →
+                </button>
+
+            </div>
+
+
+        </div>
+
     </div>
 
-    <iframe id="dashboardFrame"></iframe>
+
+    <!-- DASHBOARD VIEW -->
+    <div id="viewer">
+
+        <div class="viewer-top">
+
+            <h3 id="viewerTitle">Dashboard</h3>
+
+            <button class="back-btn" onclick="goHome()">
+                ← Back to Home
+            </button>
+
+        </div>
+
+        <iframe
+            id="dashboardFrame"
+            title="JOBIZO Dashboard"
+            allowfullscreen>
+        </iframe>
+
+    </div>
 
 </div>
 
-</div>
 
 <script>
 
-// CONFIGURATION
-// Replace these URLs with your deployed dashboard URLs.
-// GitHub repository links alone cannot be embedded as dashboards.
+/* ==================================
+   CONFIGURATION
+================================== */
 
+// Password
 const PASSWORD = "JobizoIndia";
 
+// Dashboard file locations
 const DASHBOARDS = {
-    requirement: "https://YOUR-REQUIREMENT-DASHBOARD-URL",
-    shift: "https://YOUR-SHIFT-DASHBOARD-URL"
+
+    requirement: "./requirementdetail.html",
+
+    // Add your Shift Details dashboard file here later
+    shift: ""
+
 };
 
-// LOGIN
+
+/* ==================================
+   LOGIN
+================================== */
+
 function login() {
 
-    const entered = document.getElementById("password").value;
+    const entered =
+        document.getElementById("password").value;
 
     if (entered === PASSWORD) {
 
         sessionStorage.setItem("jobizoAccess", "true");
+
+        document.getElementById("error").innerText = "";
 
         showDashboard();
 
@@ -349,58 +415,95 @@ function login() {
 
         document.getElementById("error").innerText =
             "Incorrect password. Please try again.";
+
     }
+
 }
+
 
 function showDashboard() {
 
     document.getElementById("loginPage").style.display = "none";
+
     document.getElementById("dashboardPage").style.display = "block";
 
 }
 
-// OPEN DASHBOARD
+
+/* ==================================
+   OPEN DASHBOARD
+================================== */
+
 function openDashboard(type) {
 
     const url = DASHBOARDS[type];
 
-    if (!url || url.includes("YOUR-")) {
-        alert("Please configure the dashboard URL first.");
+    if (!url) {
+
+        alert("This dashboard will be available soon.");
+
         return;
+
     }
 
     document.getElementById("home").style.display = "none";
+
     document.getElementById("viewer").style.display = "block";
 
     document.getElementById("viewerTitle").innerText =
-        type === "requirement" ? "Requirement Details" : "Shift Details";
+        type === "requirement"
+        ? "Requirement Details"
+        : "Shift Details";
 
     document.getElementById("dashboardFrame").src = url;
+
 }
 
-// BACK TO HOME
+
+/* ==================================
+   BACK TO HOME
+================================== */
+
 function goHome() {
 
     document.getElementById("viewer").style.display = "none";
+
     document.getElementById("home").style.display = "block";
 
     document.getElementById("dashboardFrame").src = "";
+
 }
 
-// LOGOUT
+
+/* ==================================
+   LOGOUT
+================================== */
+
 function logout() {
 
     sessionStorage.removeItem("jobizoAccess");
 
+    document.getElementById("dashboardFrame").src = "";
+
+    document.getElementById("viewer").style.display = "none";
+
     document.getElementById("dashboardPage").style.display = "none";
+
     document.getElementById("loginPage").style.display = "flex";
 
     document.getElementById("password").value = "";
+
 }
 
-// RESTORE SESSION
+
+/* ==================================
+   RESTORE LOGIN SESSION
+================================== */
+
 if (sessionStorage.getItem("jobizoAccess") === "true") {
+
     showDashboard();
+
 }
 
 </script>
