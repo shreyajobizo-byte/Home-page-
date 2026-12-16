@@ -1,0 +1,409 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JOBIZO India | Dashboard Portal</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: Arial, sans-serif;
+}
+
+body {
+    background: #f4f7f5;
+    color: #183c30;
+}
+
+/* LOGIN */
+#loginPage {
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: linear-gradient(135deg,#123d30,#24694d);
+}
+
+.login-box {
+    background: white;
+    padding: 40px;
+    width: 360px;
+    border-radius: 16px;
+    text-align: center;
+    box-shadow: 0 10px 35px #0002;
+}
+
+.logo {
+    font-size: 32px;
+    font-weight: bold;
+    color: #174b37;
+    margin-bottom: 10px;
+}
+
+.login-box p {
+    color: #777;
+    margin: 12px 0 25px;
+}
+
+input {
+    width: 100%;
+    padding: 13px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    margin-bottom: 15px;
+    font-size: 15px;
+}
+
+button {
+    cursor: pointer;
+    border: none;
+    border-radius: 8px;
+    padding: 13px 20px;
+    font-weight: bold;
+}
+
+.login-btn {
+    width: 100%;
+    background: #174b37;
+    color: white;
+}
+
+#error {
+    color: #d33;
+    font-size: 13px;
+    margin-top: 12px;
+}
+
+/* DASHBOARD */
+#dashboardPage {
+    display: none;
+    min-height: 100vh;
+}
+
+header {
+    background: #174b37;
+    color: white;
+    padding: 22px 6%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+header h1 {
+    font-size: 25px;
+}
+
+header span {
+    font-size: 12px;
+    color: #c9e2d4;
+}
+
+.logout {
+    background: white;
+    color: #174b37;
+}
+
+.container {
+    max-width: 1150px;
+    margin: 55px auto;
+    padding: 0 25px;
+}
+
+.welcome {
+    margin-bottom: 35px;
+}
+
+.welcome h2 {
+    font-size: 30px;
+    margin-bottom: 10px;
+}
+
+.welcome p {
+    color: #718078;
+}
+
+.cards {
+    display: grid;
+    grid-template-columns: repeat(2,1fr);
+    gap: 25px;
+}
+
+.card {
+    background: white;
+    padding: 32px;
+    border-radius: 16px;
+    border: 1px solid #e7eee9;
+    box-shadow: 0 5px 20px #183c3010;
+    transition: 0.3s;
+    cursor: pointer;
+}
+
+.card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 12px 28px #183c3020;
+}
+
+.card-icon {
+    font-size: 34px;
+    margin-bottom: 22px;
+}
+
+.card h3 {
+    font-size: 22px;
+    margin-bottom: 12px;
+}
+
+.card p {
+    color: #78847e;
+    line-height: 1.6;
+    margin-bottom: 25px;
+}
+
+.open-btn {
+    background: #174b37;
+    color: white;
+}
+
+.requirement {
+    border-top: 5px solid #4c9870;
+}
+
+.shift {
+    border-top: 5px solid #e5b65f;
+}
+
+/* DASHBOARD VIEW */
+#viewer {
+    display: none;
+    height: calc(100vh - 75px);
+    padding: 15px;
+}
+
+.viewer-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+iframe {
+    width: 100%;
+    height: calc(100% - 45px);
+    border: none;
+    border-radius: 10px;
+    background: white;
+}
+
+.back-btn {
+    background: #174b37;
+    color: white;
+}
+
+@media(max-width:700px) {
+    .cards {
+        grid-template-columns: 1fr;
+    }
+
+    header {
+        padding: 18px;
+    }
+
+    .container {
+        margin: 35px auto;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<!-- LOGIN PAGE -->
+<div id="loginPage">
+    <div class="login-box">
+        <div class="logo">JOBIZO INDIA</div>
+        <p>Business Intelligence Dashboard Portal</p>
+
+        <input
+            type="password"
+            id="password"
+            placeholder="Enter Access Password"
+            onkeydown="if(event.key==='Enter') login()"
+        >
+
+        <button class="login-btn" onclick="login()">
+            Access Dashboard
+        </button>
+
+        <div id="error"></div>
+    </div>
+</div>
+
+<!-- MAIN DASHBOARD -->
+<div id="dashboardPage">
+
+<header>
+    <div>
+        <h1>JOBIZO INDIA</h1>
+        <span>Business Intelligence & Analytics</span>
+    </div>
+
+    <button class="logout" onclick="logout()">
+        Logout
+    </button>
+</header>
+
+<div class="container" id="home">
+
+    <div class="welcome">
+        <h2>Welcome to JOBIZO India</h2>
+        <p>Select a dashboard to access business insights and analytics.</p>
+    </div>
+
+    <div class="cards">
+
+        <!-- REQUIREMENT DETAILS -->
+        <div class="card requirement"
+             onclick="openDashboard('requirement')">
+
+            <div class="card-icon">📋</div>
+
+            <h3>Requirement Details</h3>
+
+            <p>
+                View requirement analytics, hiring performance,
+                application details and recruitment insights.
+            </p>
+
+            <button class="open-btn">
+                Open Dashboard →
+            </button>
+        </div>
+
+        <!-- SHIFT DETAILS -->
+        <div class="card shift"
+             onclick="openDashboard('shift')">
+
+            <div class="card-icon">📊</div>
+
+            <h3>Shift Details</h3>
+
+            <p>
+                Explore shift analytics, operational performance,
+                shift completion and business insights.
+            </p>
+
+            <button class="open-btn">
+                Open Dashboard →
+            </button>
+        </div>
+
+    </div>
+</div>
+
+<!-- DASHBOARD EMBED VIEW -->
+<div id="viewer">
+
+    <div class="viewer-top">
+        <h3 id="viewerTitle">Dashboard</h3>
+
+        <button class="back-btn" onclick="goHome()">
+            ← Back to Home
+        </button>
+    </div>
+
+    <iframe id="dashboardFrame"></iframe>
+
+</div>
+
+</div>
+
+<script>
+
+// CONFIGURATION
+// Replace these URLs with your deployed dashboard URLs.
+// GitHub repository links alone cannot be embedded as dashboards.
+
+const PASSWORD = "ChangeThisPassword";
+
+const DASHBOARDS = {
+    requirement: "https://YOUR-REQUIREMENT-DASHBOARD-URL",
+    shift: "https://YOUR-SHIFT-DASHBOARD-URL"
+};
+
+// LOGIN
+function login() {
+
+    const entered = document.getElementById("password").value;
+
+    if (entered === PASSWORD) {
+
+        sessionStorage.setItem("jobizoAccess", "true");
+
+        showDashboard();
+
+    } else {
+
+        document.getElementById("error").innerText =
+            "Incorrect password. Please try again.";
+    }
+}
+
+function showDashboard() {
+
+    document.getElementById("loginPage").style.display = "none";
+    document.getElementById("dashboardPage").style.display = "block";
+
+}
+
+// OPEN DASHBOARD
+function openDashboard(type) {
+
+    const url = DASHBOARDS[type];
+
+    if (!url || url.includes("YOUR-")) {
+        alert("Please configure the dashboard URL first.");
+        return;
+    }
+
+    document.getElementById("home").style.display = "none";
+    document.getElementById("viewer").style.display = "block";
+
+    document.getElementById("viewerTitle").innerText =
+        type === "requirement" ? "Requirement Details" : "Shift Details";
+
+    document.getElementById("dashboardFrame").src = url;
+}
+
+// BACK TO HOME
+function goHome() {
+
+    document.getElementById("viewer").style.display = "none";
+    document.getElementById("home").style.display = "block";
+
+    document.getElementById("dashboardFrame").src = "";
+}
+
+// LOGOUT
+function logout() {
+
+    sessionStorage.removeItem("jobizoAccess");
+
+    document.getElementById("dashboardPage").style.display = "none";
+    document.getElementById("loginPage").style.display = "flex";
+
+    document.getElementById("password").value = "";
+}
+
+// RESTORE SESSION
+if (sessionStorage.getItem("jobizoAccess") === "true") {
+    showDashboard();
+}
+
+</script>
+
+</body>
+</html>
