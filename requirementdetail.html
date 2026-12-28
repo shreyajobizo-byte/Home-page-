@@ -129,10 +129,32 @@ function diffDays(a,b){return Math.round((new Date(a.getFullYear(),a.getMonth(),
 function titleCase(s){return s.replace(/\s+/g,' ').trim().replace(/\b[a-z]/g,function(c){return c.toUpperCase();});}
 function skel(w){w=(w||'').toLowerCase().replace(/[^a-z]/g,'');if(!w)return '';return (w[0]+w.slice(1).replace(/[aeiouh]/g,'')).replace(/(.)\1+/g,'$1');}
 
+/* spellings, short forms and Hinglish for date words. Add new ones here as [pattern, meaning]. */
+var WORDS=[
+ [/\b(?:2moro|2morrow|2mrw|2mrow|to?m+[ao]?r+[ao]?w+|to?m+o?r+o|tmr+|tmw|tomm)\b/g,'tomorrow'],
+ [/\b(?:toady|todya|todat|todae|tody|tdy|toda)\b/g,'today'],
+ [/\b(for|on|by|till|from) 2day\b/g,'$1 today'],
+ [/\b(?:tonite|tonigt|tnight|2nite|2night)\b/g,'tonight'],
+ [/\b(?:yest|yday|ystrdy|yesterdy|yesturday)\b/g,'yesterday'],
+ [/\b(?:dayafter|day aftr|dat after|day afer)\b/g,'day after'],
+ [/\b(?:parso|parson|overmorrow)\b/g,'day after tomorrow'],
+ [/\bkal(?=\s+(?:\w+\s+){0,2}(?:aaya|aayi|aaye|tha|thi|the)\b)/g,'yesterday'],
+ [/\bkal\b/g,'tomorrow'],
+ [/\b(?:mondey|munday)\b/g,'monday'],[/\b(?:tuseday|tusday|teusday)\b/g,'tuesday'],
+ [/\b(?:wensday|wednsday|wedensday|wednessday)\b/g,'wednesday'],[/\b(?:thurday|thrusday|thursay)\b/g,'thursday'],
+ [/\b(?:firday|fridy)\b/g,'friday'],[/\bsaterday\b/g,'saturday'],
+ [/\bmon\b/g,'monday'],[/\btues?\b/g,'tuesday'],[/\bwed\b/g,'wednesday'],[/\bthu(?:rs?)?\b/g,'thursday'],[/\bfri\b/g,'friday'],
+ [/\b(on|this|next|coming|for|till|to) sat\b/g,'$1 saturday'],[/\bsat(?= (?:to|day|night|shift|morning|evening)\b)/g,'saturday'],
+ [/\b(on|this|next|coming|for|till|to) sun\b/g,'$1 sunday'],[/\bsun(?= (?:to|day|night|shift|morning|evening)\b)/g,'sunday'],
+ /* "dec 5 & 6" becomes "5 & 6 dec" */
+ [/(?<!\d(?:st|nd|rd|th)? ?(?:of )?)\b(jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december) (\d{1,2}(?:st|nd|rd|th)?(?:\s*(?:,|&|and|to|-)\s*\d{1,2}(?:st|nd|rd|th)?)*)\b(?![:.\/]\d|\s*(?:am|pm|nurses?|staff|doctors?|hrs?)\b)/g,'$2 $1']
+];
+function fixWords(s){return WORDS.reduce(function(a,w){return a.replace(w[0],w[1]);},s);}
+
 function norm(s){
-  return s.toLowerCase()
+  return fixWords(s.toLowerCase()
     .replace(/<this message was edited>/g,' ')
-    .replace(/\*/g,' ')
+    .replace(/\*/g,' '))
     .replace(/\b(?:tom+or+ow|tomor+ow|tmrw|tommorrow)\b/g,'tomorrow')
     .replace(/\bto ?nigh?t?\b/g,'tonight')
     .replace(/\brequir(?:e)?ments?\b/g,'requirement')
@@ -197,6 +219,20 @@ function getDates(t,base,ts){
   var out=[],used=[],m,re, rb=(ts&&ts.getHours()<4)?addDays(base,-1):base;
   function inUsed(p){return used.some(function(u){return p>=u[0]&&p<u[1];});}
   function push(d,pos,rel){if(d&&!isNaN(d))out.push({d:d,pos:pos,rel:!!rel});}
+  re=/\byesterday\b/g;while((m=re.exec(t)))push(addDays(rb,-1),m.index,true);
+  re=/\b(?:in|after) (\d{1,2}) days?\b/g;while((m=re.exec(t))){if(+m[1]<=31)push(addDays(rb,+m[1]),m.index,true);}
+  re=/\b(?:this |coming )?weekend\b/g;while((m=re.exec(t))){var sat=addDays(base,base.getDay()===0?-1:6-base.getDay());if(dk(sat)>=dk(base))push(sat,m.index,false);push(addDays(sat,1),m.index,false);}
+  /* "5th to 8th dec", "5-7 dec" */
+  re=/\b(\d{1,2})(?:st|nd|rd|th)?\s*(?:to|-|–)\s*(\d{1,2})(st|nd|rd|th)?(?![\d:])\.?(?:\s*(?:of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)?(?!\s*(?:am|pm)\b)/g;
+  while((m=re.exec(t))){
+    var from=+m[1],to=+m[2];if((!m[3]&&!m[4])||from<1||to>31||from>=to)continue;
+    var end=resolveDay(base,to,m[4]?MONTHS[m[4]]:null);
+    for(var q=from;q<=to;q++)push(new Date(end.getFullYear(),end.getMonth(),q),m.index,false);
+    used.push([m.index,m.index+m[0].length]);
+  }
+  /* "on 5/12" (day/month, no year) */
+  re=/\b(?:on|for|date|dated|from|till|to)\s*:?\s*(\d{1,2})\/(\d{1,2})(?![\d\/])/g;
+  while((m=re.exec(t))){if(+m[2]>=1&&+m[2]<=12&&+m[1]>=1&&+m[1]<=31)push(resolveDay(base,+m[1],+m[2]-1),m.index,false);}
   re=/\bday after(?: tomorrow)?\b/g;while((m=re.exec(t))){push(addDays(rb,2),m.index,true);used.push([m.index,m.index+m[0].length]);}
   re=/\btomorrow\b/g;while((m=re.exec(t))){if(!inUsed(m.index))push(addDays(rb,1),m.index,true);}
   re=/\b(?:today|tonight)\b/g;while((m=re.exec(t)))push(rb,m.index,true);
@@ -215,7 +251,7 @@ function getDates(t,base,ts){
     nums.forEach(function(n){var p=s.indexOf(n,off);off=p+n.length;if(+n>=1&&+n<=31)push(resolveDay(base,+n,mon?MONTHS[mon[1]]:null),m.index+p,false);});
   }
   re=/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/g;
-  while((m=re.exec(t))){var wd=WDAYS.indexOf(m[1]);push(addDays(base,(wd-base.getDay()+7)%7),m.index,false);}
+  while((m=re.exec(t))){var wd=WDAYS.indexOf(m[1]);var gap=(wd-base.getDay()+7)%7;if(!gap&&/\bnext $/.test(t.slice(0,m.index)))gap=7;push(addDays(base,gap),m.index,false);}
   out.sort(function(x,y){return x.pos-y.pos;});
   var seen={},res=[];
   out.forEach(function(o){if(!seen[dk(o.d)]){seen[dk(o.d)]=1;res.push(o);}});
@@ -265,6 +301,7 @@ function firstUnit(t){var m=new RegExp('\\b(scrub|'+UNIT_ALT+'|emergency)\\b').e
 function allUnits(t){var re=new RegExp('\\b('+UNIT_ALT+'|emergency)\\b','g'),m,o=[];while((m=re.exec(t))){var u=unitName(m[1]);if(o.indexOf(u)<0)o.push(u);}return o;}
 function countOf(t){var m=/\b(\d{1,2})\s+(?:more\s+)?(?:[a-z]+\s+){0,2}?(?:locum|staff|nurses?|scrub|people|persons?)\b/.exec(t);return m?+m[1]:0;}
 function nurseShifts(t,m){
+  var full=t;t=t.replace(/\bday after\b/g,'after');
   if(/\bday (?:and|&) night\b/.test(t))return ['Day','Night'];
   var c=[],x;
   if((x=/\b(?:night|tonight)\b/.exec(t)))c.push([x.index,'Night']);
@@ -272,7 +309,7 @@ function nurseShifts(t,m){
   if((x=/\b(?:day|morning)\b/.exec(t)))c.push([x.index,'Day']);
   if(c.length){c.sort(function(a,b){return a[0]-b[0];});return [c[0][1]];}
   if(/\b\d{1,2}(?::\d{2})?\s*am\b/.test(t))return ['Day'];
-  if(/\b(?:tomorrow|day after|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/.test(t))return ['Day'];
+  if(/\b(?:tomorrow|day after|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/.test(full))return ['Day'];
   return [m.ts.getHours()<12?'Day':'Night'];
 }
 
@@ -565,7 +602,12 @@ function analyze(msgs){
     else if(units.length){units.forEach(function(u){shifts.forEach(function(s){items.push({unit:u.unit,count:u.count,shift:s});});});}
     else{var c=countOf(t);if(c){var u2=firstUnit(t)||'Not stated';shifts.forEach(function(s){items.push({unit:u2,count:c,shift:s});});}}
     if(!items.length)return false;
-    var made=items.map(function(it){return upsertNurse(m,i,it.unit,it.count,day,it.shift,endDate,i);});
+    var DW='(?:today|tonight|tomorrow|day after(?: tomorrow)?|(?:sun|mon|tues|wednes|thurs|fri|satur)day|\\d{1,2}(?:st|nd|rd|th)(?: (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)?)';
+    var several=new RegExp('\\b'+DW+'\\s*(?:,|&|and|to|till|until)\\s*'+DW+'\\b').test(t)||/\b\d{1,2}\s*(?:&|and|to|-)\s*\d{1,2}(?:st|nd|rd|th)? (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/.test(t);
+    var days=several&&!ds.span&&ds.length>1?ds.map(function(o){return o.d;}):[day];
+    day=days[0];
+    var made=[];
+    days.forEach(function(d){items.forEach(function(it){made.push(upsertNurse(m,i,it.unit,it.count,d,it.shift,endDate,i));});});
     retryUnmatched(m,i);
     lastNurseGroup={ts:m.ts,group:i,day:day,shifts:items.map(function(it){return it.shift;}).filter(function(s,k,a){return a.indexOf(s)===k;}),rows:made};
     S.events.req++;bump(m.sender,'Nurse');
