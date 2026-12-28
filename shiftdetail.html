@@ -50,7 +50,17 @@ input[type=text],input[type=search],select{font:inherit;font-size:16px;color:var
 .checks{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;margin-bottom:14px;font-size:.92rem}
 .checks label{display:flex;gap:7px;align-items:center;cursor:pointer;min-height:32px}
 .count{color:var(--muted);font-size:.9rem;margin-left:auto}
-.tbox{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.tbox{overflow:auto;max-height:65vh;scrollbar-width:none;grid-area:1/1;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.tbox::-webkit-scrollbar{display:none}
+.tframe{display:grid;grid-template-columns:minmax(0,1fr) auto}
+th{position:sticky;top:0;z-index:1;box-shadow:0 1px 0 var(--line)}
+.sbar{position:relative;background:var(--line);border-radius:8px;touch-action:none;cursor:grab}
+.sbar[hidden]{display:none}
+.sbar i{position:absolute;background:var(--accent);border-radius:8px}
+.sbar.v{grid-area:1/2;width:16px;margin-left:6px}
+.sbar.v i{left:2px;right:2px}
+.sbar.h{grid-area:2/1;height:16px;margin-top:6px}
+.sbar.h i{top:2px;bottom:2px}
 table{border-collapse:collapse;width:100%;min-width:1260px}
 th{text-align:left;font-size:.78rem;color:var(--muted);font-weight:600;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--surface);cursor:pointer;white-space:nowrap}
 td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -126,6 +136,7 @@ tr.cx td:not(.msg):not(.st){text-decoration:line-through;opacity:.6}
       <label><input type="checkbox" id="hidec"> Hide cancelled</label>
       <label><input type="checkbox" id="comp"> Only rows with a date</label>
     </div>
+    <div class="tframe">
     <div class="tbox">
       <table>
         <thead><tr>
@@ -133,6 +144,9 @@ tr.cx td:not(.msg):not(.st){text-decoration:line-through;opacity:.6}
         </tr></thead>
         <tbody id="rows"></tbody>
       </table>
+    </div>
+      <div class="sbar v" id="vbar"><i></i></div>
+      <div class="sbar h" id="hbar"><i></i></div>
     </div>
   </div>
 </div>
@@ -735,6 +749,33 @@ function normHospitals(list){
   list.forEach(function(r){if(r.hospital)r.hospital=best[hKey(r.hospital)]});
 }
 
+/* ---- draggable scroll bars ---- */
+var tbox=document.querySelector('.tbox');
+function makeBar(id,vert){
+  var el=document.getElementById(id),th=el.firstElementChild,grab=null;
+  var size=vert?'clientHeight':'clientWidth',full=vert?'scrollHeight':'scrollWidth',pos=vert?'scrollTop':'scrollLeft',side=vert?'top':'left';
+  function len(){return Math.max(40,el[size]*tbox[size]/tbox[full])}
+  function point(e){var r=el.getBoundingClientRect();return vert?e.clientY-r.top:e.clientX-r.left}
+  function move(e){tbox[pos]=(point(e)-grab)/(el[size]-len())*(tbox[full]-tbox[size])}
+  el.addEventListener('pointerdown',function(e){
+    e.preventDefault();el.setPointerCapture(e.pointerId);
+    grab=e.target===th?point(e)-parseFloat(th.style[side]):len()/2;move(e);
+  });
+  el.addEventListener('pointermove',function(e){if(grab!==null)move(e)});
+  ['pointerup','pointercancel'].forEach(function(n){el.addEventListener(n,function(){grab=null})});
+  return function(){
+    el.hidden=tbox[full]<=tbox[size]+1;if(el.hidden)return;
+    var l=len();
+    th.style[vert?'height':'width']=l+'px';
+    th.style[side]=(el[size]-l)*tbox[pos]/(tbox[full]-tbox[size])+'px';
+  };
+}
+var vBar=makeBar('vbar',true),hBar=makeBar('hbar',false);
+function drawBars(){vBar();hBar();vBar()}
+tbox.addEventListener('scroll',drawBars);
+window.addEventListener('resize',drawBars);
+if(window.ResizeObserver){var ro=new ResizeObserver(drawBars);ro.observe(tbox);ro.observe(tbox.querySelector('table'))}
+
 /* ---- render ---- */
 function uniq(k){var s={};allRows.forEach(function(r){if(r[k])s[r[k]]=1});return Object.keys(s).sort()}
 function fillSel(id,label,vals){var el=document.getElementById(id),cur=el.value;el.innerHTML='<option value="">'+label+'</option>'+vals.map(function(v){return'<option>'+esc(v)+'</option>'}).join('');if(vals.indexOf(cur)>-1)el.value=cur}
@@ -769,12 +810,13 @@ function view(){
      +'<td>'+esc(r.sender)+'</td><td class="msg">'+esc(r.msg)+'</td></tr>';
   }).join('');
   g('count').textContent=rows.length+' of '+allRows.length+' rows';
+  summary();drawBars();
 }
 function summary(){
   var people={},n={Reached:0,Cancelled:0,'No response':0},miss=0,unc=0;
-  allRows.forEach(function(r){people[r.key]=1;if(n[r.status]!=null)n[r.status]++;if(!r.date&&!r.label)miss++;if(r.notes.some(function(x){return/^Not confirmed/.test(x)}))unc++});
+  rows.forEach(function(r){people[r.key]=1;if(n[r.status]!=null)n[r.status]++;if(!r.date&&!r.label)miss++;if(r.notes.some(function(x){return/^Not confirmed/.test(x)}))unc++});
   var docs=Object.keys(people).filter(function(k){return k.indexOf('Doctor|')===0}).length;
-  document.getElementById('sum').innerHTML='<span><b>'+Object.keys(people).length+'</b> people ('+docs+' doctors)</span><span><b>'+allRows.length+'</b> shifts</span><span><b>'+n.Reached+'</b> reached</span><span><b>'+n.Cancelled+'</b> backed out or cancelled</span><span><b>'+n['No response']+'</b> no response</span><span><b>'+unc+'</b> not confirmed</span><span><b>'+miss+'</b> missing a date</span>';
+  document.getElementById('sum').innerHTML='<span><b>'+Object.keys(people).length+'</b> people ('+docs+' doctors)</span><span><b>'+rows.length+'</b> shifts</span><span><b>'+n.Reached+'</b> reached</span><span><b>'+n.Cancelled+'</b> backed out or cancelled</span><span><b>'+n['No response']+'</b> no response</span><span><b>'+unc+'</b> not confirmed</span><span><b>'+miss+'</b> missing a date</span>';
 }
 function chatHospital(fname){
   var s=String(fname||'').replace(/\.txt$/i,'').replace(/^[0-9a-f]{8}-/i,'').replace(/_+/g,' ').replace(/^WhatsApp\s+Chat\s*(?:with|-)?\s*/i,'').replace(/\s+-\s+.*$/,'').replace(/[()]/g,' ');
@@ -791,7 +833,7 @@ function load(text,name,isExample){
   if(isExample){b.hidden=false;b.textContent='This is made-up example data. Upload your own chat to see your schedule.'}
   else if(!allRows.length){b.hidden=false;b.textContent='No names found. The page looks for Dr, Nurse or Sister with a name, and roster lines like "Name - phone number". Check that this is the right file.'}
   else b.hidden=true;
-  summary();view();
+  view();
 }
 function decodeText(u8){
   var enc='utf-8',start=0;
