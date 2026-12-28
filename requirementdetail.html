@@ -32,7 +32,15 @@ select,input{font:16px inherit;font-weight:400;color:var(--ink);background:var(-
 .pill.f{background:var(--okb);color:var(--ok)}.pill.p{background:var(--ptb);color:var(--pt)}.pill.u{background:var(--bdb);color:var(--bd)}.pill.w{background:var(--wdb);color:var(--wd)}
 .pill.on{outline:2px solid currentColor}
 .reset{margin-left:auto;background:none;color:var(--acc);padding:6px 4px;min-height:34px;font-size:13px}
-.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.scroll{overflow:auto;max-height:65vh;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.scroll thead th{position:sticky;top:0;z-index:1;box-shadow:inset 0 -1px 0 var(--line)}
+.scroll.can{cursor:grab}
+.scroll.drag{cursor:grabbing;user-select:none}
+.scroll::-webkit-scrollbar{width:14px;height:14px}
+.scroll::-webkit-scrollbar-track,.scroll::-webkit-scrollbar-corner{background:var(--head)}
+.scroll::-webkit-scrollbar-thumb{background:var(--mute);border-radius:999px;border:3px solid var(--head);min-width:44px;min-height:44px}
+.scroll::-webkit-scrollbar-thumb:hover{background:var(--acc)}
+@supports not selector(::-webkit-scrollbar){.scroll{scrollbar-color:var(--mute) var(--head)}}
 table{border-collapse:collapse;width:100%;min-width:1000px;font-size:14px}
 th{background:var(--head);text-align:left;font-size:12px;color:var(--mute);font-weight:700;padding:11px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -77,7 +85,7 @@ tr:last-child td{border-bottom:0}
   </div>
   <div class="counts" id="counts"></div>
 </section>
-<div class="scroll"><table>
+<div class="scroll" id="scroll" tabindex="0" role="region" aria-label="Shift table"><table>
 <thead><tr><th>Shift date</th><th>Time</th><th>Role</th><th>Speciality / unit</th><th class="n">Needed</th><th class="n">Filled</th><th>Status</th><th>Sent by Jobizo</th><th>Cancelled by</th><th class="n">Rate</th><th>Requested</th></tr></thead>
 <tbody id="rows"></tbody>
 </table></div>
@@ -739,14 +747,13 @@ const hhmm=d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).pa
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const pname=p=>Object.keys(p.names).sort((a,b)=>p.names[b]-p.names[a]||b.length-a.length)[0]||'';
 const cls={'Fulfilled':'f','Partly fulfilled':'p','Not fulfilled':'u','Cancelled':'w'};
-let rows=[],sample=true;
+let rows=[],sample=true,fileName='';
 
 function load(text,name,isSample){
   const msgs=parseChat(text);
   if(!msgs.length){$('info').innerHTML='<span class="err">No chat lines found. Choose the exported .txt file.</span>';return;}
   rows=analyze(msgs).rows.slice().sort((a,b)=>a.date-b.date||a.ts-b.ts);
-  sample=isSample;
-  $('info').textContent=isSample?'Showing a made-up example. Choose your exported chat to see your own shifts.':name+' · '+rows.length+' shifts';
+  sample=isSample;fileName=name;
   ['fRole','fSpec','fShift','fStatus','fCan','fFrom','fTo','q'].forEach(id=>$(id).value='');
   opts();render();
 }
@@ -790,10 +797,19 @@ function matches(r,skipStatus){
   return true;
 }
 function shown(){return rows.filter(r=>matches(r,false));}
+function info(list){
+  const sel=id=>{const e=$(id);return e.value?e.options[e.selectedIndex].text:'';};
+  const day=v=>{const p=v.split('-');return +p[2]+' '+MON[p[1]-1]+' '+p[0];};
+  const f=$('fFrom').value,t=$('fTo').value,q=$('q').value.trim();
+  const on=[['Role',sel('fRole')],['Speciality / unit',sel('fSpec')],['Shift time',sel('fShift')],['Cancelled by',sel('fCan')],['Status',sel('fStatus')],['From',f?day(f):''],['To',t?day(t):''],['Search',q]].filter(x=>x[1]).map(x=>x[0]+': '+x[1]);
+  const n=on.length?list.length+' of '+rows.length+' shifts':rows.length+' shifts';
+  $('info').textContent=(sample?'Made-up example, choose your exported chat to see your own shifts':fileName)+' · '+n+(on.length?' · '+on.join(', '):'');
+}
 function counts(){
   const base=rows.filter(r=>matches(r,true)), cur=$('fStatus').value;
   const c=s=>base.filter(r=>statusOf(r)===s).length;
-  const need=base.filter(r=>statusOf(r)!=='Cancelled').reduce((a,r)=>a+r.needed,0), got=base.filter(r=>statusOf(r)!=='Cancelled').reduce((a,r)=>a+Math.min(r.filled,r.needed),0);
+  const live=shown().filter(r=>statusOf(r)!=='Cancelled');
+  const need=live.reduce((a,r)=>a+r.needed,0), got=live.reduce((a,r)=>a+Math.min(r.filled,r.needed),0);
   $('counts').innerHTML='<button class="pill'+(cur?'':' on')+'" data-s="">All <b>'+base.length+'</b></button>'+
     ['Fulfilled','Partly fulfilled','Not fulfilled','Cancelled'].map(s=>'<button class="pill '+cls[s]+(cur===s?' on':'')+'" data-s="'+s+'">'+s+' <b>'+c(s)+'</b></button>').join('')+
     '<span class="s" style="margin-left:6px">'+got+' of '+need+' people filled'+(need?' ('+Math.round(100*got/need)+'%)':'')+'</span>'+
@@ -802,6 +818,7 @@ function counts(){
 function render(){
   counts();
   const list=shown();
+  info(list);
   $('rows').innerHTML=list.length?list.map(r=>{
     const st=statusOf(r);
     const sent=r.entries.length?r.entries.map(e=>{
@@ -819,6 +836,24 @@ function render(){
       (()=>{const rt=rateOf(r);return '<td class="n nw">'+(rt?(rt.usual?'<span class="s">₹'+rt.v+'/hr</span>':'₹'+rt.v+'/hr'):'<span class="s">–</span>')+'</td>';})()+
       '<td class="nw">'+(r.source==='chat'?fd(r.ts)+' '+hhmm(r.ts)+'<div class="s">'+esc(r.sender)+'</div>':'<span class="s">No written request</span>')+'</td></tr>';
   }).join(''):'<tr><td colspan="11" class="s">No shifts to show.</td></tr>';
+  $('scroll').scrollTop=0;
+  grabState();
+}
+function grabState(){const b=$('scroll');b.classList.toggle('can',b.scrollWidth>b.clientWidth||b.scrollHeight>b.clientHeight);}
+/* mouse drag to scroll; touch screens already swipe natively */
+{
+  const b=$('scroll');let d=null;
+  b.addEventListener('pointerdown',e=>{
+    if(e.pointerType!=='mouse'||e.button!==0||!b.classList.contains('can'))return;
+    const r=b.getBoundingClientRect();
+    if(e.clientX-r.left-b.clientLeft>=b.clientWidth||e.clientY-r.top-b.clientTop>=b.clientHeight)return; /* on a scrollbar */
+    d={x:e.clientX,y:e.clientY,l:b.scrollLeft,t:b.scrollTop};
+    b.setPointerCapture(e.pointerId);b.classList.add('drag');e.preventDefault();
+  });
+  b.addEventListener('pointermove',e=>{if(d){b.scrollLeft=d.l-(e.clientX-d.x);b.scrollTop=d.t-(e.clientY-d.y);}});
+  const end=()=>{d=null;b.classList.remove('drag');};
+  ['pointerup','pointercancel','lostpointercapture'].forEach(n=>b.addEventListener(n,end));
+  window.addEventListener('resize',grabState);
 }
 $('pick').addEventListener('click',()=>$('file').click());
 $('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>load(String(rd.result),f.name,false);rd.readAsText(f);e.target.value='';});
