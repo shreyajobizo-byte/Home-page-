@@ -82,6 +82,10 @@ tr.cx td:not(.msg):not(.st){text-decoration:line-through;opacity:.6}
 .st span.u{background:var(--accent-soft);color:var(--accent);border-color:transparent}
 .st span.k{background:var(--ok-soft);color:var(--ok);border-color:transparent}
 .st small{margin-top:4px;max-width:220px}
+.chats{display:grid;gap:8px;margin-bottom:14px}
+.chats label{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.chats input{flex:0 1 280px}
+.chats span{color:var(--muted);font-size:.88rem;overflow-wrap:anywhere}
 .empty{padding:28px;text-align:center;color:var(--muted)}
 @media (max-width:520px){.count{margin-left:0;width:100%}}
 </style>
@@ -91,22 +95,22 @@ tr.cx td:not(.msg):not(.st){text-decoration:line-through;opacity:.6}
 <div class="wrap">
   <header>
     <h1>Doctor visit schedule</h1>
-    <p class="sub">Upload an exported WhatsApp chat (.txt). The page finds doctors, nurses and locum staff, with their unit, date, shift and time, and follows the chat to see who was offered and confirmed, who reached, backed out, was replaced or didn't respond. Your file is read in your browser and goes nowhere else.</p>
+    <p class="sub">Upload exported WhatsApp chats (.zip or .txt), one for each hospital, all at once. The page finds doctors, nurses and locum staff, with their unit, date, shift and time, and follows the chat to see who was offered and confirmed, who reached, backed out, was replaced or didn't respond. Your files are read in your browser and go nowhere else.</p>
   </header>
 
   <div class="drop" id="drop">
-    <div><strong id="fname">Drop the chat .txt or .zip file here</strong><span class="h">WhatsApp: open chat, More, Export chat. Android or iPhone, with or without media.</span></div>
+    <div><strong id="fname">Drop all your chat .zip or .txt files here</strong><span class="h">WhatsApp: open chat, More, Export chat. Android or iPhone, with or without media.</span></div>
     <div class="btns">
-      <label class="btn primary" for="file">Choose file</label>
-      <input type="file" id="file" accept=".txt,.zip,text/plain,application/zip">
+      <label class="btn primary" for="file">Choose files</label>
+      <input type="file" id="file" multiple accept=".txt,.zip,text/plain,application/zip">
       <button type="button" id="sample">Try an example</button>
     </div>
   </div>
 
   <details>
-    <summary>Settings for this chat (optional)</summary>
+    <summary>Settings (optional)</summary>
     <div class="body">
-      <label class="note">Hospital for this chat, used when a message names none. Filled in from the chat's name.
+      <label class="note">Fallback hospital, used only when neither the message nor the chat's name gives one.
         <input type="text" id="defh" placeholder="e.g. City Care Hospital"></label>
       <label class="note">Other hospital short names, separated by commas. 40+ well-known names are built in.
         <input type="text" id="hosp" placeholder="e.g. Sunrise, St Johns"></label>
@@ -118,6 +122,7 @@ tr.cx td:not(.msg):not(.st){text-decoration:line-through;opacity:.6}
 
   <div id="result" hidden>
     <div id="banner" class="banner" hidden></div>
+    <div id="chats" class="chats" hidden></div>
     <p class="sum" id="sum"></p>
     <div class="bar">
       <input type="search" id="q" placeholder="Search name, unit, phone, text" aria-label="Search">
@@ -142,7 +147,7 @@ tr.cx td:not(.msg):not(.st){text-decoration:line-through;opacity:.6}
     <div class="tbox">
       <table>
         <thead><tr>
-          <th data-k="sort">Date</th><th data-k="when">Shift / time</th><th data-k="person">Name</th><th data-k="role">Role</th><th data-k="phone">Phone</th><th data-k="unit">Unit</th><th data-k="hospital">Hospital</th><th data-k="status">Status</th><th data-k="sender">Posted by</th><th data-k="msg">Original message</th>
+          <th data-k="sort">Date</th><th data-k="hospital">Hospital</th><th data-k="when">Shift / time</th><th data-k="person">Name</th><th data-k="role">Role</th><th data-k="phone">Phone</th><th data-k="unit">Unit</th><th data-k="status">Status</th><th data-k="sender">Posted by</th><th data-k="msg">Original message</th>
         </tr></thead>
         <tbody id="rows"></tbody>
       </table>
@@ -183,7 +188,7 @@ var OFFER=/\b(can\s+(?:also\s+)?(?:do|cover|come)|(?:is|are)\s+(?:also\s+)?(?:re
 var ASSIGN=/\b(?:will|ill)\s+(?:also\s+)?(?:do|cover|visit|be\s+(?:doing|on|visiting|covering|available|there)|continue|come|join|take|attend)\b|\b(can\s+(?:also\s+)?(?:do|cover|come)|(?:is|are)\s+(?:also\s+)?(?:ready|available|free)|available\s+from|also\s+doing|(?:is|are)\s+(?:also\s+)?(?:doing|visiting|covering|aligned|on\s+duty|available|coming)|aligned|visiting|visits|on\s+duty|going\s+to)\b/i;
 var ST_RE=/\b(not\s+able\s+to\s+reach\s+(?:before|by|on\s+time)|told\s+no|said\s+no|not\s+(?:responding|reachable|reached|reporting|picking(?:\s+(?:up|call))?)|no\s+response|didn'?t\s+(?:come|reach|turn\s+up)|back\s?out|backed\s?out|backed|backing\s+out|cancell?ing|not\s+coming|not\s+available|unavailable|on\s+leave|cancel+ed|not\s+agreed|won'?t\s+(?:be\s+)?(?:coming|available)|wont\s+be\s+able|won'?t\s+be\s+able|not\s+able\s+to\s+(?:come|cover|do|reach)|left\s+at|don'?t\s+send|dont\s+send|do\s+not\s+send|do\s+not\s+want|don'?t\s+want|dont\s+want|keep\s+(?:her|him|them)\s+as\s+(?:a\s+)?backup|reached|reaching|arrived|came|come\s+for|on\s+the\s+way|will\s+reach|reach\s+by|stuck|running\s+late|be\s+(?:\w+\s+){0,3}late)\b/gi;
 var PRON=/\b(he|she|they|her|him|this doctor)\b/i;
-var allRows=[],rows=[],sortKey='sort',sortDir=1,last=null;
+var allRows=[],rows=[],sortKey='sort',sortDir=1;
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function cap(s){return String(s).replace(/(^|[\s.\-])([a-z])/g,function(_,a,b){return a+b.toUpperCase()})}
@@ -803,12 +808,12 @@ function view(){
   else tb.innerHTML=rows.map(function(r){
     var st={Cancelled:'c','No response':'c','Declined by hospital':'c','Left early':'c',Reached:'k','On the way':'u',Late:'u',Updated:'u',Replacement:'u',Offered:'u',Backup:'u'}[r.status]||'';
     return'<tr'+(r.status==='Cancelled'||r.status==='Declined by hospital'?' class="cx"':'')+'><td class="date">'+(r.date?esc(fmt(r.date)):r.label?esc(r.label):'<span class="none" title="No date in the message">not stated</span>')+'</td>'
+     +'<td>'+(r.hospital?'<span class="pill">'+esc(r.hospital)+'</span>':'<span class="none">not stated</span>')+'</td>'
      +'<td class="time">'+(esc(r.when)||'<span class="none">-</span>')+'</td>'
      +'<td class="who"><strong>'+esc(r.person)+'</strong></td>'
      +'<td><span class="role '+(r.role==='Doctor'?'rd':'')+'">'+esc(r.role)+'</span></td>'
      +'<td class="time">'+(r.phone?esc(r.phone):'<span class="none">-</span>')+'</td>'
      +'<td>'+(r.unit?'<span class="unit">'+esc(r.unit)+'</span>':'')+'</td>'
-     +'<td>'+(r.hospital?'<span class="pill">'+esc(r.hospital)+'</span>':'<span class="none">not stated</span>')+'</td>'
      +'<td class="st"><span class="'+st+'">'+esc(r.status)+'</span>'+(r.notes.length?'<small>'+esc(r.notes.join(' \u00b7 '))+'</small>':'')+'</td>'
      +'<td>'+esc(r.sender)+'</td><td class="msg">'+esc(r.msg)+'</td></tr>';
   }).join('');
@@ -825,15 +830,28 @@ function chatHospital(fname){
   var s=String(fname||'').replace(/\.txt$/i,'').replace(/^[0-9a-f]{8}-/i,'').replace(/_+/g,' ').replace(/^WhatsApp\s+Chat\s*(?:with|-)?\s*/i,'').replace(/\s+-\s+.*$/,'').replace(/[()]/g,' ');
   return s.replace(/\b(locums?|staff|group|jobs?|doctors?|nurses?|nursing|roa?sters?|duty|team|ncr|chat|official|updates?)\b/gi,' ').replace(/\s+/g,' ').trim();
 }
-function load(text,name,isExample){
-  var dh=document.getElementById('defh');
-  if(!isExample&&(!dh.value||dh.dataset.auto==='1')){dh.value=chatHospital(name);dh.dataset.auto='1'}
-  var p=parse(text);allRows=p.rows;
-  document.getElementById('fname').textContent=name+' ('+p.total+' messages read)';
+var chats=[],failed=[];
+function load(isExample){
+  var o=opts(),fallback=o.defH,all=[],seen={},total=0;
+  chats.forEach(function(c){
+    o.defH=c.hospital.trim()||fallback;
+    var p=parse(c.text,o);total+=p.total;c.total=p.total;c.count=p.rows.length;
+    p.rows.forEach(function(r){
+      r.key=r.role+'|'+r.person.toLowerCase();
+      /* two exports of the same chat must not repeat a shift */
+      var k=[r.key,r.sort,r.label,r.when,hKey(r.hospital),r.msg].join('|');
+      if(!seen[k]){seen[k]=1;all.push(r)}
+    });
+  });
+  normHospitals(all);allRows=all;
+  document.getElementById('fname').textContent=chats.length+(chats.length===1?' chat':' chats')+' loaded ('+total+' messages read)';
+  var box=document.getElementById('chats');box.hidden=isExample||!chats.length;
+  box.innerHTML=chats.map(function(c,i){return'<label><input type="text" data-i="'+i+'" value="'+esc(c.hospital)+'" placeholder="Hospital name" aria-label="Hospital name for '+esc(c.name)+'"><span>'+esc(c.name)+': '+c.count+' rows</span></label>'}).join('');
   fillSel('fdoc','All people',uniq('person'));fillSel('fhos','All hospitals',uniq('hospital'));fillSel('funit','All units',uniq('unit'));fillSel('fst','All statuses',uniq('status'));var ys={};allRows.forEach(function(r){if(r.date)ys[r.date.getFullYear()]=1});fillSel('fyear','All years',Object.keys(ys).sort());
   document.getElementById('result').hidden=false;
   var b=document.getElementById('banner');
-  if(isExample){b.hidden=false;b.textContent='This is made-up example data. Upload your own chat to see your schedule.'}
+  if(failed.length){b.hidden=false;b.textContent='Could not read '+failed.join('; ')}
+  else if(isExample){b.hidden=false;b.textContent='This is made-up example data. Upload your own chat to see your schedule.'}
   else if(!allRows.length){b.hidden=false;b.textContent='No names found. The page looks for Dr, Nurse or Sister with a name, and roster lines like "Name - phone number". Check that this is the right file.'}
   else b.hidden=true;
   view();
@@ -867,31 +885,42 @@ function unzipChat(u8){
   return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer().then(function(b){return new Uint8Array(b)});
 }
 function showError(msg){var b=document.getElementById('banner');document.getElementById('result').hidden=false;b.hidden=false;b.textContent=msg}
-function readFile(f){
-  if(!f)return;var r=new FileReader();
-  r.onload=function(){
-    var u8=new Uint8Array(r.result),isZip=u8[0]===0x50&&u8[1]===0x4B;
-    (isZip?unzipChat(u8):Promise.resolve(u8)).then(function(b){
-      var t=decodeText(b),name=f.name.replace(/\.zip$/i,'.txt');last={t:t,n:name};load(t,name,false);
-    }).catch(function(err){showError(err.message||'This file could not be read.')});
-  };
-  r.onerror=function(){showError('This file could not be read.')};
-  r.readAsArrayBuffer(f);
+function readOne(f){
+  return new Promise(function(ok,no){
+    var r=new FileReader();
+    r.onload=function(){
+      var u8=new Uint8Array(r.result),isZip=u8[0]===0x50&&u8[1]===0x4B;
+      (isZip?unzipChat(u8):Promise.resolve(u8)).then(function(b){
+        ok({name:f.name,text:decodeText(b),hospital:chatHospital(f.name.replace(/\.(zip|txt)$/i,'').replace(/\s*\(\d+\)$/,''))});
+      }).catch(no);
+    };
+    r.onerror=function(){no(new Error('the file could not be opened'))};
+    r.readAsArrayBuffer(f);
+  });
+}
+function readFiles(files){
+  var list=Array.prototype.slice.call(files||[]);if(!list.length)return;
+  var errors=[];
+  document.getElementById('fname').textContent='Reading '+list.length+' file(s)...';
+  Promise.all(list.map(function(f){return readOne(f).catch(function(e){errors.push(f.name+' ('+e.message+')');return null})})).then(function(res){
+    var dh=document.getElementById('defh');if(dh.dataset.auto==='1'){dh.value='';dh.dataset.auto=''}
+    chats=res.filter(Boolean);failed=errors;load(false);
+  });
 }
 window.__decode=decodeText;window.__unzip=unzipChat;
-document.getElementById('file').addEventListener('change',function(e){readFile(e.target.files[0])});
+document.getElementById('file').addEventListener('change',function(e){readFiles(e.target.files);e.target.value=''});
 var drop=document.getElementById('drop');
 ['dragenter','dragover'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add('over')})});
 ['dragleave','drop'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove('over')})});
-drop.addEventListener('drop',function(e){readFile(e.dataTransfer.files[0])});
+drop.addEventListener('drop',function(e){readFiles(e.dataTransfer.files)});
 document.getElementById('defh').addEventListener('input',function(){this.dataset.auto=''});
-document.getElementById('reparse').addEventListener('click',function(){if(last)load(last.t,last.n,false);else loadSample()});
+document.getElementById('reparse').addEventListener('click',function(){if(chats.length&&chats[0].name!=='Example chat')load(false);else loadSample()});
 ['q','frole','fdoc','fhos','funit','fst','fyear','fmonth','ffrom','fto','upc','hidec','comp'].forEach(function(id){var el=document.getElementById(id);el.addEventListener('input',view);el.addEventListener('change',view)});
 document.getElementById('clrdate').addEventListener('click',function(){['fyear','fmonth','ffrom','fto'].forEach(function(id){document.getElementById(id).value=''});view()});
 document.querySelectorAll('th').forEach(function(th){th.addEventListener('click',function(){
   var k=th.getAttribute('data-k');sortDir=(sortKey===k)?-sortDir:1;sortKey=k;view()})});
 document.getElementById('copy').addEventListener('click',function(){
-  var tsv=['Date\tShift\tTime\tName\tRole\tPhone\tUnit\tHospital\tStatus\tNotes\tPosted by'].concat(rows.map(function(r){return[r.date?fmt(r.date):r.label,r.shift,r.time,r.person,r.role,r.phone,r.unit,r.hospital,r.status,r.notes.join('; '),r.sender].join('\t')})).join('\n');
+  var tsv=['Date\tHospital\tShift\tTime\tName\tRole\tPhone\tUnit\tHospital\tStatus\tNotes\tPosted by'].concat(rows.map(function(r){return[r.date?fmt(r.date):r.label,r.hospital,r.shift,r.time,r.person,r.role,r.phone,r.unit,r.status,r.notes.join('; '),r.sender].join('\t')})).join('\n');
   var btn=this;
   function ok(){btn.textContent='Copied';setTimeout(function(){btn.textContent='Copy table'},1500)}
   function fb(){var t=document.createElement('textarea');t.value=tsv;document.body.appendChild(t);t.select();try{document.execCommand('copy');ok()}catch(e){}t.remove()}
@@ -922,7 +951,8 @@ function sampleText(){
     'He will cover tonight\'s shift in place of Sonal'
   ].join('\n');
 }
-function loadSample(){var dh=document.getElementById('defh');document.getElementById('hosp').value='';dh.value='Sunrise Hospital';dh.dataset.auto='1';last=null;load(sampleText(),'Example chat',true)}
+document.getElementById('chats').addEventListener('change',function(e){var i=e.target.dataset.i;if(i!==undefined){chats[i].hospital=e.target.value;load(false)}});
+function loadSample(){var dh=document.getElementById('defh');document.getElementById('hosp').value='';dh.value='Sunrise Hospital';dh.dataset.auto='1';failed=[];chats=[{name:'Example chat',text:sampleText(),hospital:''}];load(true)}
 document.getElementById('sample').addEventListener('click',loadSample);
 window.__parse=function(t,o){return parse(t,o).rows};
 loadSample();
