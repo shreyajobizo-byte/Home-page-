@@ -136,6 +136,7 @@ tr.cx td:not(.msg):not(.st){text-decoration:line-through;opacity:.6}
       <span class="range" role="group" aria-label="Filter by date range"><label>From <input type="date" id="ffrom"></label><label>To <input type="date" id="fto"></label></span>
       <button type="button" id="clrdate">Clear dates</button>
       <button type="button" id="copy">Copy table</button>
+<button type="button" id="download">Download CSV</button>
       <span class="count" id="count"></span>
     </div>
     <div class="checks">
@@ -919,8 +920,19 @@ document.getElementById('reparse').addEventListener('click',function(){if(chats.
 document.getElementById('clrdate').addEventListener('click',function(){['fyear','fmonth','ffrom','fto'].forEach(function(id){document.getElementById(id).value=''});view()});
 document.querySelectorAll('th').forEach(function(th){th.addEventListener('click',function(){
   var k=th.getAttribute('data-k');sortDir=(sortKey===k)?-sortDir:1;sortKey=k;view()})});
+function saveCsv(data){
+  var cell=function(v){v=String(v==null?'':v);if(/^[=+\-@]/.test(v))v='\t'+v;return '"'+v.replace(/"/g,'""')+'"'};
+  var csv='\ufeff'+data.map(function(row){return row.map(cell).join(',')}).join('\r\n');
+  var a=document.createElement('a'),u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  var d=new Date(),p=function(n){return String(n).padStart(2,'0')};
+  a.href=u;a.download='shift-details-'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'.csv';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},1000);
+}
+document.getElementById('download').addEventListener('click',function(){
+  saveCsv([['Date','Hospital','Shift','Time','Name','Role','Phone','Unit','Status','Notes','Posted by']].concat(rows.map(function(r){return[r.date?r.date.getFullYear()+'-'+String(r.date.getMonth()+1).padStart(2,'0')+'-'+String(r.date.getDate()).padStart(2,'0'):r.label,r.hospital,r.shift,r.time,r.person,r.role,r.phone,r.unit,r.status,r.notes.join('; '),r.sender]})));
+});
 document.getElementById('copy').addEventListener('click',function(){
-  var tsv=['Date\tHospital\tShift\tTime\tName\tRole\tPhone\tUnit\tHospital\tStatus\tNotes\tPosted by'].concat(rows.map(function(r){return[r.date?fmt(r.date):r.label,r.hospital,r.shift,r.time,r.person,r.role,r.phone,r.unit,r.status,r.notes.join('; '),r.sender].join('\t')})).join('\n');
+  var tsv=['Date\tHospital\tShift\tTime\tName\tRole\tPhone\tUnit\tStatus\tNotes\tPosted by'].concat(rows.map(function(r){return[r.date?fmt(r.date):r.label,r.hospital,r.shift,r.time,r.person,r.role,r.phone,r.unit,r.status,r.notes.join('; '),r.sender].join('\t')})).join('\n');
   var btn=this;
   function ok(){btn.textContent='Copied';setTimeout(function(){btn.textContent='Copy table'},1500)}
   function fb(){var t=document.createElement('textarea');t.value=tsv;document.body.appendChild(t);t.select();try{document.execCommand('copy');ok()}catch(e){}t.remove()}
