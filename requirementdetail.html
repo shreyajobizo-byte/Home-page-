@@ -75,6 +75,7 @@ tr:last-child td{border-bottom:0}
       <button id="pick" type="button">Choose chat files (.zip / .txt)</button>
       <input id="file" type="file" multiple accept=".txt,.zip,text/plain,application/zip" hidden>
       <button class="ghost" id="copy" type="button">Copy table</button>
+      <button class="ghost" id="download" type="button">Download CSV</button>
     </span>
   </div>
   <div id="chats" class="chats"></div>
@@ -981,6 +982,17 @@ $('fRole').addEventListener('change',()=>{opts();render();});
 $('counts').addEventListener('click',e=>{
   if(e.target.closest('#reset')){FILTERS.forEach(id=>$(id).value='');opts();render();return;}
   const b=e.target.closest('.pill');if(b){$('fStatus').value=b.dataset.s;render();}
+});
+function saveCsv(data){
+  var cell=function(v){v=String(v==null?'':v);if(/^[=+\-@]/.test(v))v='\t'+v;return '"'+v.replace(/"/g,'""')+'"'};
+  var csv='\ufeff'+data.map(function(row){return row.map(cell).join(',')}).join('\r\n');
+  var a=document.createElement('a'),u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  var d=new Date(),p=function(n){return String(n).padStart(2,'0')};
+  a.href=u;a.download='requirement-details-'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'.csv';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},1000);
+}
+$('download').addEventListener('click',()=>{
+  saveCsv([['Shift date','End date','Hospital','Time','Role','Speciality / unit','Needed','Filled','Status','Sent by Jobizo','Cancelled by','Rate (Rs/hr)','Requested']].concat(shown().map(r=>[iso(r.date),r.endDate?iso(r.endDate):''].concat(line(r).slice(1)))));
 });
 $('copy').addEventListener('click',()=>{
   const t=[['Shift date','Hospital','Time','Role','Speciality / unit','Needed','Filled','Status','Sent by Jobizo','Cancelled by','Rate (Rs/hr)','Requested'].join('\t')].concat(shown().map(r=>line(r).join('\t'))).join('\n');
