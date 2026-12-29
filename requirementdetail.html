@@ -53,6 +53,10 @@ tr:last-child td{border-bottom:0}
 .tag.f{background:var(--okb);color:var(--ok)}.tag.p{background:var(--ptb);color:var(--pt)}.tag.u{background:var(--bdb);color:var(--bd)}.tag.w{background:var(--wdb);color:var(--wd)}
 .gone{text-decoration:line-through;color:var(--bd)}
 .ok{color:var(--ok);font-weight:600}
+.chats{display:grid;gap:8px;margin-top:12px}
+.chats label{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.chats input{width:auto;flex:0 1 280px}
+.chats span{color:var(--mute);font-size:13px;overflow-wrap:anywhere}
 .err{color:var(--bd)}
 .note{color:var(--mute);font-size:13px;margin:12px 2px 0}
 </style>
@@ -61,19 +65,21 @@ tr:last-child td{border-bottom:0}
 <body>
 <header><div>
 <h1>Locum requirement tracker</h1>
-<p>Every shift the hospital asked for in the WhatsApp group, who Jobizo sent, at what rate, and whether it was filled.</p>
+<p>Every shift each hospital asked for in its WhatsApp group, who Jobizo sent, at what rate, and whether it was filled.</p>
 </div></header>
 <main>
 <section class="card">
   <div class="top">
     <span class="file" id="info"></span>
     <span style="display:flex;gap:8px;flex-wrap:wrap">
-      <button id="pick" type="button">Choose chat file (.txt)</button>
-      <input id="file" type="file" accept=".txt,text/plain" hidden>
+      <button id="pick" type="button">Choose chat files (.zip / .txt)</button>
+      <input id="file" type="file" multiple accept=".txt,.zip,text/plain,application/zip" hidden>
       <button class="ghost" id="copy" type="button">Copy table</button>
     </span>
   </div>
+  <div id="chats" class="chats"></div>
   <div class="filters">
+    <label for="fHos">Hospital<select id="fHos"></select></label>
     <label for="fRole">Role<select id="fRole"><option value="">All roles</option><option>Doctor</option><option>Nurse</option></select></label>
     <label for="fSpec">Speciality / unit<select id="fSpec"></select></label>
     <label for="fShift">Shift time<select id="fShift"></select></label>
@@ -86,7 +92,7 @@ tr:last-child td{border-bottom:0}
   <div class="counts" id="counts"></div>
 </section>
 <div class="scroll" id="scroll" tabindex="0" role="region" aria-label="Shift table"><table>
-<thead><tr><th>Shift date</th><th>Time</th><th>Role</th><th>Speciality / unit</th><th class="n">Needed</th><th class="n">Filled</th><th>Status</th><th>Sent by Jobizo</th><th>Cancelled by</th><th class="n">Rate</th><th>Requested</th></tr></thead>
+<thead><tr><th>Shift date</th><th>Hospital</th><th>Time</th><th>Role</th><th>Speciality / unit</th><th class="n">Needed</th><th class="n">Filled</th><th>Status</th><th>Sent by Jobizo</th><th>Cancelled by</th><th class="n">Rate</th><th>Requested</th></tr></thead>
 <tbody id="rows"></tbody>
 </table></div>
 <p class="note">Green names reached; crossed-out names backed out or did not come. Cancelled by: "Client" means the hospital said no need, not required, cancel or on hold; "Professional" means the doctor or nurse Jobizo sent backed out or did not come (a replacement may still have filled the shift). Rate is per hour as Jobizo stated it (for example "@900/hr"); a grey rate is that person's last stated rate, used when this message gave none. "No written request" means Jobizo filled a shift that was not asked for in the chat text (often a request sent as an image).</p>
@@ -791,13 +797,77 @@ const pname=p=>Object.keys(p.names).sort((a,b)=>p.names[b]-p.names[a]||b.length-
 const cls={'Fulfilled':'f','Partly fulfilled':'p','Not fulfilled':'u','Cancelled':'w'};
 let rows=[],sample=true,fileName='';
 
-function load(text,name,isSample){
-  const msgs=parseChat(text);
-  if(!msgs.length){$('info').innerHTML='<span class="err">No chat lines found. Choose the exported .txt file.</span>';return;}
-  rows=analyze(msgs).rows.slice().sort((a,b)=>a.date-b.date||a.ts-b.ts);
-  sample=isSample;fileName=name;
-  ['fRole','fSpec','fShift','fStatus','fCan','fFrom','fTo','q'].forEach(id=>$(id).value='');
+let chats=[],failed=[];
+const FILTERS=['fHos','fRole','fSpec','fShift','fStatus','fCan','fFrom','fTo','q'];
+function build(){
+  const seen=new Set();rows=[];
+  chats.forEach(c=>{
+    const msgs=parseChat(c.text),hos=c.hospital.trim();c.count=0;c.msgs=msgs.length;
+    if(!msgs.length)return;
+    analyze(msgs).rows.forEach(r=>{
+      /* two exports of the same chat must not repeat a shift */
+      const k=[hos.toLowerCase(),+r.date,r.role,r.spec,r.shift,+r.ts,r.text].join('|');
+      if(seen.has(k))return;seen.add(k);r.hospital=hos;rows.push(r);c.count++;
+    });
+  });
+  rows.sort((a,b)=>a.date-b.date||a.hospital.localeCompare(b.hospital)||a.ts-b.ts);
+  fileName=chats.length+(chats.length===1?' chat':' chats');
+  $('chats').innerHTML=(sample?'':chats.map((c,i)=>'<label><input type="text" data-i="'+i+'" value="'+esc(c.hospital)+'" placeholder="Hospital name" aria-label="Hospital name for '+esc(c.name)+'"><span>'+esc(c.name)+': '+(c.msgs?c.count+' shifts':'no chat lines found')+'</span></label>').join(''))+
+    (failed.length?'<span class="err">Could not read '+esc(failed.join('; '))+'</span>':'');
   opts();render();
+}
+function load(list,errors,isSample){
+  chats=list;failed=errors;sample=isSample;
+  FILTERS.forEach(id=>$(id).value='');
+  build();
+}
+function chatHospital(fname){
+  var s=String(fname||'').replace(/\.txt$/i,'').replace(/^[0-9a-f]{8}-/i,'').replace(/_+/g,' ').replace(/^WhatsApp\s+Chat\s*(?:with|-)?\s*/i,'').replace(/\s+-\s+.*$/,'').replace(/[()]/g,' ');
+  return s.replace(/\b(locums?|staff|group|jobs?|doctors?|nurses?|nursing|roa?sters?|duty|team|ncr|chat|official|updates?)\b/gi,' ').replace(/\s+/g,' ').trim();
+}
+function decodeText(u8){
+  var enc='utf-8',start=0;
+  if(u8[0]===0xEF&&u8[1]===0xBB&&u8[2]===0xBF)start=3;
+  else if(u8[0]===0xFF&&u8[1]===0xFE){enc='utf-16le';start=2}
+  else if(u8[0]===0xFE&&u8[1]===0xFF){enc='utf-16be';start=2}
+  else{var z0=0,z1=0,n=Math.min(u8.length,2000);for(var i=0;i<n;i++){if(!u8[i]){if(i%2)z1++;else z0++}}if(z1>n/8)enc='utf-16le';else if(z0>n/8)enc='utf-16be'}
+  var t=new TextDecoder(enc).decode(u8.subarray(start));
+  if(enc==='utf-8'&&(t.match(/\ufffd/g)||[]).length>t.length/200){try{t=new TextDecoder('windows-1252').decode(u8)}catch(e){}}
+  return t;
+}
+function unzipChat(u8){
+  var dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength),e=-1;
+  for(var i=u8.length-22;i>=Math.max(0,u8.length-66000);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break}}
+  if(e<0)return Promise.reject(new Error('This zip file could not be read.'));
+  var n=dv.getUint16(e+10,true),off=dv.getUint32(e+16,true),best=null;
+  for(var k=0;k<n;k++){
+    if(dv.getUint32(off,true)!==0x02014b50)break;
+    var meth=dv.getUint16(off+10,true),csz=dv.getUint32(off+20,true),nl=dv.getUint16(off+28,true),xl=dv.getUint16(off+30,true),cl=dv.getUint16(off+32,true),lho=dv.getUint32(off+42,true);
+    var name=new TextDecoder().decode(u8.subarray(off+46,off+46+nl));
+    if(/\.txt$/i.test(name)&&!/__MACOSX/.test(name)){var score=/_chat\.txt$|whatsapp/i.test(name)?2:1;if(!best||score>best.score)best={name:name,meth:meth,csz:csz,lho:lho,score:score}}
+    off+=46+nl+xl+cl;
+  }
+  if(!best)return Promise.reject(new Error('No chat .txt file inside this zip.'));
+  var ds=best.lho+30+dv.getUint16(best.lho+26,true)+dv.getUint16(best.lho+28,true),data=u8.subarray(ds,ds+best.csz);
+  if(best.meth===0)return Promise.resolve(data);
+  if(best.meth!==8||typeof DecompressionStream==='undefined')return Promise.reject(new Error('This browser cannot open this zip. Unzip it and upload the .txt file.'));
+  return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer().then(function(b){return new Uint8Array(b)});
+}
+function readOne(f){
+  return new Promise((ok,no)=>{
+    const r=new FileReader();
+    r.onload=()=>{
+      const u8=new Uint8Array(r.result),isZip=u8[0]===0x50&&u8[1]===0x4B;
+      (isZip?unzipChat(u8):Promise.resolve(u8)).then(b=>ok({name:f.name,text:decodeText(b),hospital:chatHospital(f.name.replace(/\.(zip|txt)$/i,'').replace(/\s*\(\d+\)$/,''))})).catch(no);
+    };
+    r.onerror=()=>no(new Error('the file could not be opened'));
+    r.readAsArrayBuffer(f);
+  });
+}
+function readFiles(files){
+  const list=Array.from(files||[]);if(!list.length)return;
+  const errors=[];$('info').textContent='Reading '+list.length+' file(s)...';
+  Promise.all(list.map(f=>readOne(f).catch(e=>{errors.push(f.name+' ('+e.message+')');return null;}))).then(res=>load(res.filter(Boolean),errors,false));
 }
 function rateOf(r){
   const act=r.entries.filter(e=>e.state==='assigned'||e.state==='reached');
@@ -815,18 +885,20 @@ function canc(r){
 }
 function line(r){
   const who=r.entries.map(e=>pname(e.p)).join(', ');
-  return [fd(r.date)+(r.endDate?' to '+fd(r.endDate):''),r.shift,r.role,r.spec,r.needed,r.filled,statusOf(r),who,canc(r).text,(rateOf(r)||{v:''}).v,r.source==='chat'?fd(r.ts)+' '+hhmm(r.ts)+' '+r.sender:'No written request'];
+  return [fd(r.date)+(r.endDate?' to '+fd(r.endDate):''),r.hospital,r.shift,r.role,r.spec,r.needed,r.filled,statusOf(r),who,canc(r).text,(rateOf(r)||{v:''}).v,r.source==='chat'?fd(r.ts)+' '+hhmm(r.ts)+' '+r.sender:'No written request'];
 }
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 function fill(id,vals,all){const el=$(id),cur=el.value;el.innerHTML='<option value="">'+all+'</option>'+vals.map(v=>'<option>'+esc(v)+'</option>').join('');if(vals.includes(cur))el.value=cur;}
 function opts(){
   const role=$('fRole').value, base=role?rows.filter(r=>r.role===role):rows;
   const uniq=(f)=>[...new Set(base.map(f))].sort();
+  fill('fHos',[...new Set(rows.map(r=>r.hospital).filter(Boolean))].sort(),'All hospitals');
   fill('fSpec',uniq(r=>r.spec),'All specialities / units');
   fill('fShift',uniq(r=>r.shift),'All times');
 }
 function matches(r,skipStatus){
   const q=$('q').value.trim().toLowerCase(), f=$('fFrom').value, t=$('fTo').value;
+  if($('fHos').value&&r.hospital!==$('fHos').value)return false;
   if($('fRole').value&&r.role!==$('fRole').value)return false;
   if($('fSpec').value&&r.spec!==$('fSpec').value)return false;
   if($('fShift').value&&r.shift!==$('fShift').value)return false;
@@ -843,7 +915,7 @@ function info(list){
   const sel=id=>{const e=$(id);return e.value?e.options[e.selectedIndex].text:'';};
   const day=v=>{const p=v.split('-');return +p[2]+' '+MON[p[1]-1]+' '+p[0];};
   const f=$('fFrom').value,t=$('fTo').value,q=$('q').value.trim();
-  const on=[['Role',sel('fRole')],['Speciality / unit',sel('fSpec')],['Shift time',sel('fShift')],['Cancelled by',sel('fCan')],['Status',sel('fStatus')],['From',f?day(f):''],['To',t?day(t):''],['Search',q]].filter(x=>x[1]).map(x=>x[0]+': '+x[1]);
+  const on=[['Hospital',sel('fHos')],['Role',sel('fRole')],['Speciality / unit',sel('fSpec')],['Shift time',sel('fShift')],['Cancelled by',sel('fCan')],['Status',sel('fStatus')],['From',f?day(f):''],['To',t?day(t):''],['Search',q]].filter(x=>x[1]).map(x=>x[0]+': '+x[1]);
   const n=on.length?list.length+' of '+rows.length+' shifts':rows.length+' shifts';
   $('info').textContent=(sample?'Made-up example, choose your exported chat to see your own shifts':fileName)+' · '+n+(on.length?' · '+on.join(', '):'');
 }
@@ -868,6 +940,7 @@ function render(){
       return e.state==='reached'?'<span class="ok">'+n+'</span>':(e.state==='backout'||e.state==='noshow')?'<span class="gone">'+n+'</span>':n;
     }).join(', '):'<span class="s">–</span>';
     return '<tr><td class="nw">'+fd(r.date)+(r.endDate?' – '+fd(r.endDate):'')+'</td>'+
+      '<td>'+(r.hospital?esc(r.hospital):'<span class="s">not stated</span>')+'</td>'+
       '<td class="nw">'+esc(r.shift)+'</td><td>'+r.role+'</td><td>'+esc(r.spec)+'</td>'+
       '<td class="n">'+r.needed+'</td><td class="n">'+r.filled+'</td>'+
       '<td><span class="tag '+cls[st]+'">'+st+'</span></td><td>'+sent+'</td>'+
@@ -877,7 +950,7 @@ function render(){
         return '<td class="nw">'+(h||'<span class="s">–</span>')+'</td>';})()+
       (()=>{const rt=rateOf(r);return '<td class="n nw">'+(rt?(rt.usual?'<span class="s">₹'+rt.v+'/hr</span>':'₹'+rt.v+'/hr'):'<span class="s">–</span>')+'</td>';})()+
       '<td class="nw">'+(r.source==='chat'?fd(r.ts)+' '+hhmm(r.ts)+'<div class="s">'+esc(r.sender)+'</div>':'<span class="s">No written request</span>')+'</td></tr>';
-  }).join(''):'<tr><td colspan="11" class="s">No shifts to show.</td></tr>';
+  }).join(''):'<tr><td colspan="12" class="s">No shifts to show.</td></tr>';
   $('scroll').scrollTop=0;
   grabState();
 }
@@ -898,19 +971,22 @@ function grabState(){const b=$('scroll');b.classList.toggle('can',b.scrollWidth>
   window.addEventListener('resize',grabState);
 }
 $('pick').addEventListener('click',()=>$('file').click());
-$('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>load(String(rd.result),f.name,false);rd.readAsText(f);e.target.value='';});
+$('file').addEventListener('change',e=>{readFiles(e.target.files);e.target.value='';});
+document.addEventListener('dragover',e=>e.preventDefault());
+document.addEventListener('drop',e=>{e.preventDefault();readFiles(e.dataTransfer.files);});
+$('chats').addEventListener('change',e=>{const i=e.target.dataset.i;if(i!==undefined){chats[i].hospital=e.target.value;build();}});
 $('q').addEventListener('input',render);
-['fSpec','fShift','fStatus','fCan','fFrom','fTo'].forEach(id=>$(id).addEventListener('change',render));
+['fHos','fSpec','fShift','fStatus','fCan','fFrom','fTo'].forEach(id=>$(id).addEventListener('change',render));
 $('fRole').addEventListener('change',()=>{opts();render();});
 $('counts').addEventListener('click',e=>{
-  if(e.target.closest('#reset')){['fRole','fSpec','fShift','fStatus','fCan','fFrom','fTo','q'].forEach(id=>$(id).value='');opts();render();return;}
+  if(e.target.closest('#reset')){FILTERS.forEach(id=>$(id).value='');opts();render();return;}
   const b=e.target.closest('.pill');if(b){$('fStatus').value=b.dataset.s;render();}
 });
 $('copy').addEventListener('click',()=>{
-  const t=[['Shift date','Time','Role','Speciality / unit','Needed','Filled','Status','Sent by Jobizo','Cancelled by','Rate (Rs/hr)','Requested'].join('\t')].concat(shown().map(r=>line(r).join('\t'))).join('\n');
+  const t=[['Shift date','Hospital','Time','Role','Speciality / unit','Needed','Filled','Status','Sent by Jobizo','Cancelled by','Rate (Rs/hr)','Requested'].join('\t')].concat(shown().map(r=>line(r).join('\t'))).join('\n');
   try{navigator.clipboard.writeText(t).then(()=>{$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy table',1500);},()=>{});}catch(e){}
 });
-load(SAMPLE,'',true);
+load([{name:'Example chat',text:SAMPLE,hospital:'Sunrise'}],[],true);
 }
 </script>
 </body>
