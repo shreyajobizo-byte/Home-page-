@@ -32,7 +32,20 @@ select,input{font:16px inherit;font-weight:400;color:var(--ink);background:var(-
 .pill.f{background:var(--okb);color:var(--ok)}.pill.p{background:var(--ptb);color:var(--pt)}.pill.u{background:var(--bdb);color:var(--bd)}.pill.w{background:var(--wdb);color:var(--wd)}
 .pill.on{outline:2px solid currentColor}
 .reset{margin-left:auto;background:none;color:var(--acc);padding:6px 4px;min-height:34px;font-size:13px}
-.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.scroll{overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;cursor:grab}
+.scroll.drag{cursor:grabbing;user-select:none;-webkit-user-select:none}
+.scroll::-webkit-scrollbar{width:14px;height:14px}
+.scroll::-webkit-scrollbar-track{background:var(--head)}
+.scroll::-webkit-scrollbar-thumb{background:var(--mute);border:3px solid var(--head);border-radius:999px;min-height:44px}
+.scroll::-webkit-scrollbar-corner{background:var(--head)}
+.scroll thead th{position:sticky;top:0;z-index:1;box-shadow:inset 0 -1px var(--line)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:12px 2px}
+.bar .s{font-variant-numeric:tabular-nums}
+.pages{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.pages button{min-width:38px;min-height:38px;padding:4px 8px;font-size:14px;background:var(--card);color:var(--ink);border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.pages button[aria-current]{background:var(--acc);color:light-dark(#fff,#101417);border-color:var(--acc)}
+.pages button:disabled{opacity:.4;cursor:default}
+.pages span{color:var(--mute);padding:0 2px}
 table{border-collapse:collapse;width:100%;min-width:1000px;font-size:14px}
 th{background:var(--head);text-align:left;font-size:12px;color:var(--mute);font-weight:700;padding:11px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -63,6 +76,7 @@ tr:last-child td{border-bottom:0}
     <span style="display:flex;gap:8px;flex-wrap:wrap">
       <button id="pick" type="button">Choose chat files (.zip or .txt)</button>
       <input id="file" type="file" accept=".txt,.zip,text/plain,application/zip" multiple hidden>
+      <button class="ghost" id="dl" type="button">Download</button>
       <button class="ghost" id="copy" type="button">Copy table</button>
     </span>
   </div>
@@ -79,10 +93,12 @@ tr:last-child td{border-bottom:0}
   </div>
   <div class="counts" id="counts"></div>
 </section>
-<div class="scroll"><table>
+<div class="bar"><span class="s" data-range></span><nav class="pages" aria-label="Table pages"></nav></div>
+<div class="scroll" id="box" tabindex="0" role="region" aria-label="Shifts table, 10 rows at a time. Drag or scroll to see more."><table>
 <thead><tr><th id="thHos" hidden>Hospital</th><th>Shift date</th><th>Time</th><th>Role</th><th>Speciality / unit</th><th class="n">Needed</th><th class="n">Filled</th><th>Status</th><th>Sent by Jobizo</th><th>Cancelled by</th><th class="n">Rate</th><th>Requested</th></tr></thead>
 <tbody id="rows"></tbody>
 </table></div>
+<div class="bar"><span class="s" data-range></span><nav class="pages" aria-label="Table pages, below the table"></nav></div>
 <p class="note">Green names reached; crossed-out names backed out, did not come, or were not accepted by the hospital. Cancelled by: "Client" means the hospital said no need, not required, cancel or on hold; "Professional" means the doctor or nurse Jobizo sent backed out or did not come (a replacement may still have filled the shift). Rate is per hour as Jobizo stated it (for example "@900/hr"); a grey rate is that person's last stated rate, used when this message gave none. "No written request" means Jobizo filled a shift that was not asked for in the chat text (often a request made by phone or sent as an image); this now covers nurses as well as doctors.</p>
 </main>
 <script>
@@ -1154,7 +1170,66 @@ function render(){
       (()=>{const rt=rateOf(r);return '<td class="n nw">'+(rt?(rt.usual?'<span class="s">₹'+rt.v+'/hr</span>':'₹'+rt.v+'/hr'):'<span class="s">–</span>')+'</td>';})()+
       '<td class="nw">'+(r.source==='chat'?fd(r.ts)+' '+hhmm(r.ts)+'<div class="s">'+esc(r.sender)+'</div>':'<span class="s">No written request</span>')+'</td></tr>';
   }).join(''):'<tr><td colspan="12" class="s">No shifts to show.</td></tr>';
+  total=list.length;$('dl').disabled=!total;
+  $('dl').textContent=(isFiltered()?'Download filtered (':'Download all (')+total+')';
+  fit(0);
 }
+/* ---------- 10 rows at a time: drag, scroll or page numbers ---------- */
+const PAGE=10;let total=0,dragging=false,settle=0,pageKey='';
+const rowTop=i=>{const tr=$('rows').rows;return i<tr.length?tr[i].getBoundingClientRect().top:tr[tr.length-1].getBoundingClientRect().bottom;};
+const headH=()=>$('box').querySelector('thead').getBoundingClientRect().height;
+/* size the box to exactly ten rows and put row i at the top */
+function fit(i){
+  const b=$('box'),n=$('rows').rows.length;i=Math.max(0,Math.min(i,n-PAGE));
+  const h=rowTop(Math.min(n,i+PAGE))-rowTop(i)+headH()+(b.offsetHeight-b.clientHeight);
+  b.style.height=Math.ceil(h)+'px';
+  b.scrollTop=Math.round(rowTop(i)-rowTop(0));
+  where();
+}
+function firstRow(){
+  const n=$('rows').rows.length,line=$('box').getBoundingClientRect().top+headH();let lo=0,hi=n-1;
+  while(lo<hi){const mid=(lo+hi)>>1;if((rowTop(mid)+rowTop(mid+1))/2<line)lo=mid+1;else hi=mid;}
+  return Math.max(0,Math.min(lo,n-PAGE));
+}
+function where(){
+  const i=total?firstRow():0,last=Math.max(1,Math.ceil(total/PAGE)),end=i+PAGE>=total,p=end?last:Math.floor(i/PAGE)+1;
+  document.querySelectorAll('[data-range]').forEach(e=>e.textContent=total?'Showing '+(i+1)+'–'+Math.min(total,i+PAGE)+' of '+total+(total>PAGE?' · drag the table to see more':''):'No shifts to show');
+  if(pageKey===p+'/'+last)return;pageKey=p+'/'+last;
+  const nums=[...new Set([1,2,p-1,p,p+1,last-1,last])].filter(x=>x>=1&&x<=last).sort((a,b)=>a-b);
+  let h='<button type="button" data-p="'+(p-1)+'" aria-label="Previous page"'+(p<2?' disabled':'')+'>‹</button>',prev=0;
+  nums.forEach(x=>{if(x-prev===2)h+=btn(x-1,p);else if(x-prev>2)h+='<span>…</span>';h+=btn(x,p);prev=x;});
+  h+='<button type="button" data-p="'+(p+1)+'" aria-label="Next page"'+(p>=last?' disabled':'')+'>›</button>';
+  document.querySelectorAll('.pages').forEach(e=>{e.innerHTML=h;e.hidden=last<2;});
+}
+function btn(x,p){return '<button type="button" data-p="'+x+'" aria-label="Page '+x+'"'+(x===p?' aria-current="page"':'')+'>'+x+'</button>';}
+document.querySelectorAll('.pages').forEach(e=>e.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||b.disabled)return;
+  const k=b.getAttribute('aria-label');fit((+b.dataset.p-1)*PAGE);const again=[...e.querySelectorAll('button')].find(x=>x.getAttribute('aria-label')===k&&!x.disabled);if(again)again.focus({preventScroll:true});}));
+$('box').addEventListener('scroll',()=>{where();clearTimeout(settle);settle=setTimeout(()=>{if(!dragging)fit(firstRow());},180);});
+(()=>{const b=$('box');let s=null;
+  b.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'||e.button||e.target===b)return;s={x:e.clientX,y:e.clientY,l:b.scrollLeft,t:b.scrollTop};});
+  b.addEventListener('pointermove',e=>{if(!s)return;const dx=e.clientX-s.x,dy=e.clientY-s.y;
+    if(!dragging){if(Math.abs(dx)+Math.abs(dy)<6)return;dragging=true;b.setPointerCapture(e.pointerId);b.classList.add('drag');getSelection().removeAllRanges();}
+    b.scrollLeft=s.l-dx;b.scrollTop=s.t-dy;});
+  const stop=()=>{s=null;if(dragging){dragging=false;b.classList.remove('drag');fit(firstRow());}};
+  ['pointerup','pointercancel','lostpointercapture'].forEach(n=>b.addEventListener(n,stop));window.addEventListener('pointerup',stop);
+})();
+window.addEventListener('resize',()=>fit(firstRow()));
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>fit(firstRow()));
+/* ---------- download what the filters show ---------- */
+function isFiltered(){return ['fHos','fRole','fSpec','fShift','fStatus','fCan','fFrom','fTo','q'].some(id=>$(id).value.trim());}
+function csvCell(v){v=String(v==null?'':v);if(/^[=+\-@\t]/.test(v)&&!/^\+\d[\d ()-]*$/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';}
+function csv(){
+  const st={reached:' (reached)',backout:' (backed out)',noshow:' (no-show)',declined:' (not accepted)'};
+  const head=(many?['Hospital']:[]).concat(['Shift date','To date','Time','Role','Speciality / unit','Needed','Filled','Status','Sent by Jobizo','Cancelled by','Rate (Rs/hr)','Requested on','Requested by']);
+  return '\ufeff'+[head].concat(shown().map(r=>(many?[r.hospital]:[]).concat([iso(r.date),r.endDate?iso(r.endDate):'',r.shift,r.role,r.spec,r.needed,r.filled,statusOf(r),
+    r.entries.map(e=>pname(e.p)+(st[e.state]||'')).join(', '),canc(r).text,(rateOf(r)||{v:''}).v,
+    r.source==='chat'?iso(r.ts)+' '+hhmm(r.ts):'',r.source==='chat'?r.sender:'No written request']))).map(l=>l.map(csvCell).join(',')).join('\r\n');
+}
+$('dl').addEventListener('click',()=>{
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv()],{type:'text/csv;charset=utf-8'}));
+  a.download='requirement-details'+(sample?'-example':'')+(isFiltered()?'-filtered':'')+'-'+iso(new Date())+'.csv';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+});
 $('pick').addEventListener('click',()=>$('file').click());
 $('file').addEventListener('change',e=>{const fs=[...e.target.files];if(!fs.length)return;const bad=[];
   $('info').textContent='Reading '+fs.length+(fs.length===1?' file...':' files...');
